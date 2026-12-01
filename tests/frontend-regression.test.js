@@ -944,3 +944,61 @@ test('navigation messages reject forged sources, origins and mismatched tab ids 
   send('null', frameA.contentWindow, 'a');
   assert.equal(b.url, 'https://b.test/');
 });
+
+test('Safari Compact shell preserves viewport, design tokens and mobile 16px anti-zoom rules', () => {
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /height:\s*100dvh/);
+  assert.match(html, /\.safari-chrome\b/);
+  assert.match(html, /\.mobile-dock-bg\b/);
+  assert.match(html, /@media\s*\(max-width:\s*760px\)\s*and\s*\(hover:\s*none\)\s*and\s*\(pointer:\s*coarse\)/);
+  assert.match(html, /\.hero-engine-btn\b/);
+  assert.match(html, /\.hero-engine-menu\b/);
+  assert.match(html, /id="settingsThemeSegmented"/);
+  assert.match(html, /id="auroraSelectMenu"/);
+  assert.match(html, /data-select-target="menuSearchEngine"/);
+  for (const id of ['menuSearchEngine', 'settingsThemeSelect', 'tabSleepMinutesSelect', 'bmCatInput']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.equal(/id="heroEngine-/.test(html), false, 'Expected custom Start Page search engine switcher instead of raw select');
+  assert.equal(/transition:[^;]*flex-basis/.test(html), false, 'Avoid layout-thrashing flex-basis transition');
+  assert.match(html, /\.url-input[\s\S]*font-size:\s*16px/);
+  assert.equal(/var\(--(?:border|text)\)/.test(html), false, 'Found undefined CSS variable var(--border) or var(--text)');
+});
+
+test('renderOmniDropdown opens upward from mobile bottom dock and downward on desktop', () => {
+  const h = harness();
+  const dd = h.context.document.createElement('div');
+  dd.id = 'omniDropdown';
+  const omnibox = h.context.document.createElement('div');
+  omnibox.id = 'omnibox';
+  let rect = { left: 16, top: 740, bottom: 780, width: 320 };
+  omnibox.getBoundingClientRect = () => rect;
+  h.context.window.innerWidth = 390;
+  h.context.window.innerHeight = 844;
+  h.context.escapeHtml = (s) => String(s);
+
+  const omniStart = source.indexOf('const omni = ');
+  const findStart = source.indexOf('// 页内查找', omniStart);
+  assert.ok(omniStart >= 0 && findStart > omniStart);
+  vm.runInContext(source.slice(omniStart, findStart), h.context);
+
+  vm.runInContext('omni.open = true; omni.items = [{ kind: "打开", title: "https://example.test", sub: "", target: "https://example.test" }]; renderOmniDropdown();', h.context);
+  assert.equal(dd.style.top, 'auto');
+  assert.equal(dd.style.bottom, '112px');
+  assert.equal(dd.style.transformOrigin, 'bottom center');
+  assert.equal(dd.classList.contains('open'), true);
+
+  rect = { left: 80, top: 7, bottom: 39, width: 330 };
+  h.context.window.innerWidth = 1280;
+  h.context.window.innerHeight = 800;
+  vm.runInContext('renderOmniDropdown();', h.context);
+  assert.equal(dd.style.bottom, 'auto');
+  assert.equal(dd.style.top, '45px');
+  assert.equal(dd.style.transformOrigin, 'top left');
+});
+
+test('formatHeroDate formats solar date, weekday and Chinese lunar date', () => {
+  const h = harness();
+  vm.runInContext(applicationFunction('formatHeroDate'), h.context);
+  assert.equal(h.context.formatHeroDate(new Date(2026, 11, 1)), '12月1日 星期二 十月廿三');
+});
