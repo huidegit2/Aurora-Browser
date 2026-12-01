@@ -91,7 +91,7 @@ jobs:
           test -s dist/fn-browser-x86_64.fpk
 
       - name: Upload FPK build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aurora-fpk-${{ steps.ver.outputs.version }}
           path: |
