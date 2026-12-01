@@ -273,7 +273,7 @@
           }
         },
         "1.0.30": {
-          "changelog": "极光浏览器 Aurora v1.0.30\n\n- chore(deps): bump actions/setup-node from 4 to 7 (#3) (23ecc45)\n- chore(deps): bump actions/cache from 4 to 6 (#2) (6b44d8e)\n- chore: update fnpack.json for v1.0.29 [skip ci] (ad799f2)",
+          "changelog": "### 维护与规范\n\n- 完整继承 v1.0.29 全部功能（Scramjet 满血内核、允许访问内网开关、标签页休眠、连接自检与脱敏诊断）。\n- 升级 GitHub Actions 构建依赖并补全标准 AGPL-3.0 开源协议。",
           "updated_at": "2026-12-01T00:53:58+00:00",
           "packages": {
             "arm": {

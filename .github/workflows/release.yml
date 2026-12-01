@@ -9,6 +9,8 @@ on:
     paths-ignore:
       - "fnpack.json"
       - "**/*.md"
+      - ".github/**"
+      - "LICENSE"
   workflow_dispatch:
     inputs:
       version:
