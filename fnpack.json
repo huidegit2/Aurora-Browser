@@ -287,6 +287,22 @@
               "size": 44032822
             }
           }
+        },
+        "1.0.31": {
+          "changelog": "### 界面重构与移动端适配\n\n- **Safari 极简双层毛玻璃顶栏**：桌面端（含窄窗分栏场景）顶部第一行为横向胶囊标签栏，第二行为导航控制、圆角地址胶囊与功能按钮，并将加载进度条内嵌于地址栏底部边缘，兼顾操作直觉与视野。\n- **首页起始页与定制表单控件**：时钟下方新增动态「公历 + 星期 + 农历」日期显示；替换首页及设置/书签弹窗内的所有原生下拉框，升级为定制磨砂搜索栏与搜索引擎菜单、`界面主题` 三段式分段控制器及浮动毛玻璃选项菜单（`#auroraSelectMenu`），并实时双向同步。\n- **Apple 质感与动效工程打磨**：引入 `color-scheme` 深浅色原生滚动条、自定义 `ease-out`/`ease-drawer` 缓动曲线、非对称进退场时长、`@starting-style` 弹窗入场及严格非布局属性过渡，修复遗留的无效 CSS 变量。\n- **底部悬浮状态胶囊**：将原占满底部的 25px 状态栏重构为左下角无边框宽松毛玻璃胶囊，保留清晰蓝色内核文字；移动端静止时自动隐退，加载、提示或缩放时平滑浮现。\n- **手机端深度适配**：新增 `viewport-fit=cover`、`100dvh` 视口自适应，仅针对真实触屏窄屏设备（`hover: none` 与 `pointer: coarse`）启用顶部滑动标签胶囊、底部拇指操作栏、`16px` 防 iOS 自动放大、向上弹出的地址候选框与底部抽屉弹窗，避免影响桌面窄窗口操作习惯。",
+          "updated_at": "2026-12-01T02:07:13+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.31/fn-browser-arm64.fpk",
+              "sha256": "5465ee00c5fc59b5443ebf440c0869f4d50433c5b1330dde6d47742e643d7431",
+              "size": 44000076
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.31/fn-browser-x86_64.fpk",
+              "sha256": "73537b9d16638c9b1b0eb98c9a1c4f0a53b66321a2fa123a3df2e96cd3271a15",
+              "size": 44037514
+            }
+          }
         }
       }
     }
