@@ -319,6 +319,22 @@
               "size": 44042987
             }
           }
+        },
+        "1.0.33": {
+          "changelog": "### 代理内核兼容性修复\n\n- **修复 Gemini 等大响应头站点 HTTP/2 `PROTOCOL_ERROR` 报错**：新增服务端高上限（256 KB）流式二进制帧回退通道 `POST /api/transport-fetch`（复用同源校验、鉴权与防 SSRF/DNS 重绑定策略），当 `epoxy-tls` 因 16 KB HTTP/2 头上限、HTTP/1.1 超大头或非 ASCII 头触发 `PROTOCOL_ERROR` / `Parse(TooLarge)` / `ToStrError` 时自动无缝回退并按 origin 记忆，保留多 `Set-Cookie`、手动 `302` 重定向、`gzip`/`br`/`deflate` 解压与实时流式输出。\n- **修复 OpenWrt LuCI 25.12 登录后一直加载**：新增 `SelectorAttrCompatPlugin`（挂载于 Scramjet `frame.hooks.init.post`），在代理文档内自动改写 `querySelector` / `querySelectorAll` / `matches` / `closest` 对 `src`/`href`/`action` 等 URL 属性的值选择器，优先匹配 Scramjet 保留的 `scramjet-attr-*` 原始属性，解决 `script[src*=\"/luci.js\"]` 匹配失败导致 LuCI 前端初始化中断的问题。",
+          "updated_at": "2026-12-02T03:29:30+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.33/fn-browser-arm64.fpk",
+              "sha256": "235438ff6ada85f41238d96dc1cb9cd8732a13ab18d8f31264a8f4ce830e059e",
+              "size": 44010705
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.33/fn-browser-x86_64.fpk",
+              "sha256": "3861c269c183697444006e077731b95fe03a9692fd3518c5f8eae79fe5d0a50c",
+              "size": 44046959
+            }
+          }
         }
       }
     }
