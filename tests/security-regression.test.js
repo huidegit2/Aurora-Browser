@@ -8,6 +8,7 @@ const http = require('node:http');
 const { createRequire } = require('node:module');
 const { isTrustedBrowserRequest, safeCookieValue } = require('../app/server/request-security');
 const { createLiteProxy } = require('../app/server/lite-proxy');
+const { createTransportFetchHandler, encodeMetaFrame } = require('../app/server/transport-fetch');
 const { configureWispPrivateNetwork, isNonPublicAddress, resolveTargetAddresses } = require('../app/server/network-policy');
 
 const browserRequest = (headers = {}, encrypted = false) => ({
@@ -422,4 +423,118 @@ test('lite partial HTML fails cleanly and never renders a truncated document', a
     const result = await request(proxy.url('/'));
     assert.equal(result.status, 502);
     assert.doesNotMatch(result.body, /<html>partial/);
+});
+
+test('transport-fetch enforces private network SSRF guard and rejects malformed envelopes', async t => {
+    const handler = createTransportFetchHandler({ allowPrivateNetworkProxy: false });
+    const srv = http.createServer((req, res) => handler(req, res));
+    const origin = await listen(srv);
+    t.after(() => close(srv));
+
+    const postEnvelope = (meta, body = '') => new Promise((resolve, reject) => {
+        const frame = Buffer.concat([encodeMetaFrame(meta), Buffer.from(body, 'utf8')]);
+        const req = http.request(`${origin}/api/transport-fetch`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/octet-stream', 'content-length': frame.length }
+        }, res => {
+            const chunks = [];
+            res.on('data', c => chunks.push(c));
+            res.on('end', () => resolve({ status: res.statusCode, buf: Buffer.concat(chunks) }));
+        });
+        req.on('error', reject);
+        req.end(frame);
+    });
+
+    const blocked = await postEnvelope({ url: 'http://127.0.0.1:80/', method: 'GET', headers: [] });
+    assert.equal(blocked.status, 403);
+    assert.equal(JSON.parse(blocked.buf.toString('utf8')).code, 'PRIVATE_NETWORK_DISABLED');
+
+    const badProto = await postEnvelope({ url: 'file:///etc/passwd', method: 'GET', headers: [] });
+    assert.equal(badProto.status, 400);
+    assert.equal(JSON.parse(badProto.buf.toString('utf8')).code, 'UNSUPPORTED_PROTOCOL');
+});
+
+test('transport-fetch handles >24KB response headers, preserves multi-Set-Cookie/302, decompresses gzip, and forwards POST body', async t => {
+    const zlib = require('node:zlib');
+    let receivedPost = null;
+    const upstream = http.createServer((req, res) => {
+        if (req.url === '/large-headers') {
+            const gz = zlib.gzipSync(Buffer.from('<h1>Gemini OK</h1>', 'utf8'));
+            res.writeHead(200, {
+                'content-type': 'text/html; charset=utf-8',
+                'content-encoding': 'gzip',
+                'content-security-policy': "default-src 'self' " + 'https://a.example.com '.repeat(1200),
+                'set-cookie': ['SID=one; Path=/', 'HSID=two; Path=/']
+            });
+            return res.end(gz);
+        }
+        if (req.url === '/redirect') {
+            res.writeHead(302, { location: '/app', 'set-cookie': 'redir=1; Path=/' });
+            return res.end('');
+        }
+        if (req.url === '/echo' && req.method === 'POST') {
+            const chunks = [];
+            req.on('data', c => chunks.push(c));
+            req.on('end', () => {
+                receivedPost = { body: Buffer.concat(chunks).toString('utf8'), ct: req.headers['content-type'], cl: req.headers['content-length'] };
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify({ ok: true, echoed: receivedPost.body }));
+            });
+            return;
+        }
+        res.writeHead(204);
+        res.end();
+    });
+    const target = await listen(upstream);
+    const handler = createTransportFetchHandler({ allowPrivateNetworkProxy: true });
+    const srv = http.createServer((req, res) => handler(req, res));
+    const origin = await listen(srv);
+    t.after(async () => { await close(srv); await close(upstream); });
+
+    const callFallback = (meta, body = '') => new Promise((resolve, reject) => {
+        const frame = Buffer.concat([encodeMetaFrame(meta), Buffer.from(body, 'utf8')]);
+        const req = http.request(`${origin}/api/transport-fetch`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/octet-stream', 'content-length': frame.length }
+        }, res => {
+            const chunks = [];
+            res.on('data', c => chunks.push(c));
+            res.on('end', () => {
+                const full = Buffer.concat(chunks);
+                assert.equal(res.statusCode, 200);
+                const metaLen = full.readUInt32BE(0);
+                const respMeta = JSON.parse(full.subarray(4, 4 + metaLen).toString('utf8'));
+                const respBody = full.subarray(4 + metaLen).toString('utf8');
+                resolve({ meta: respMeta, body: respBody });
+            });
+        });
+        req.on('error', reject);
+        req.end(frame);
+    });
+
+    // 1) >24KB response headers + gzip decompression + multi Set-Cookie preserved
+    const big = await callFallback({ url: `${target}/large-headers`, method: 'GET', headers: [] });
+    assert.equal(big.meta.status, 200);
+    assert.equal(big.body, '<h1>Gemini OK</h1>');
+    const cookies = big.meta.headers.filter(([k]) => k.toLowerCase() === 'set-cookie').map(([, v]) => v);
+    assert.deepEqual(cookies, ['SID=one; Path=/', 'HSID=two; Path=/']);
+    const csp = big.meta.headers.find(([k]) => k.toLowerCase() === 'content-security-policy');
+    assert.ok(csp && csp[1].length > 24000);
+    assert.equal(big.meta.headers.some(([k]) => k.toLowerCase() === 'content-encoding'), false);
+
+    // 2) Manual redirect (302 not auto-followed)
+    const redir = await callFallback({ url: `${target}/redirect`, method: 'GET', headers: [] });
+    assert.equal(redir.meta.status, 302);
+    assert.equal(redir.meta.headers.find(([k]) => k.toLowerCase() === 'location')[1], '/app');
+
+    // 3) POST body forwarded with exact Content-Length
+    const echoed = await callFallback({
+        url: `${target}/echo`,
+        method: 'POST',
+        headers: [['content-type', 'application/x-www-form-urlencoded']]
+    }, 'a=1&b=2');
+    assert.equal(echoed.meta.status, 200);
+    assert.equal(receivedPost.body, 'a=1&b=2');
+    assert.equal(receivedPost.cl, '7');
+    assert.equal(JSON.parse(echoed.body).echoed, 'a=1&b=2');
 });

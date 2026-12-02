@@ -1090,11 +1090,164 @@ test('sw.js buffers POST request bodies to ArrayBuffer and strips embedder origi
   assert.equal(reloadRouted.request.body, null);
 });
 
-test('bootScramjet wraps EpoxyTransport for buffered POST bodies, HTTP/1.1 Connection: close, and waits for SW updates', () => {
+test('bootScramjet wraps EpoxyTransport for buffered POST bodies, HTTP/1.1 Connection: close, server fallback, and SW updates', () => {
   assert.match(source, /registration\.update\(\)/);
   assert.match(source, /pendingSw\s*=\s*registration\s*&&\s*\(registration\.installing\s*\|\|\s*registration\.waiting\)/);
   assert.match(source, /nextBody instanceof ReadableStream[\s\S]*new Response\(nextBody\)\.arrayBuffer\(\)/);
-  assert.match(source, /remote\.protocol === 'http:'[\s\S]*nextHeaders\.push\(\['connection', 'close'\]\)/);
+  assert.match(source, /remoteUrl\.protocol === 'http:'[\s\S]*nextHeaders\.push\(\['connection', 'close'\]\)/);
+  assert.match(source, /shouldUseServerTransportFallback\(err\)[\s\S]*serverTransportFetch\(/);
+  assert.match(source, /createSelectorAttrCompatPlugin\(\)/);
+});
+
+test('rewriteScramjetSelector rewrites URL attribute selectors to match scramjet-attr-* without breaking quotes or non-URL selectors', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(
+    source.slice(
+      source.indexOf('const SCRAMJET_SELECTOR_URL_ATTRS ='),
+      source.indexOf('function createSelectorAttrCompatPlugin(')
+    ),
+    ctx
+  );
+
+  // OpenWrt LuCI 25.12 boot selector
+  assert.equal(
+    ctx.rewriteScramjetSelector('script[src*="/luci.js"]'),
+    'script:is([scramjet-attr-src*="/luci.js"], :not([scramjet-attr-src])[src*="/luci.js"])'
+  );
+  // Multiple clauses & case-insensitivity flag
+  assert.equal(
+    ctx.rewriteScramjetSelector('a[href^="https://example.com" i], link[href$=".css"]'),
+    'a:is([scramjet-attr-href^="https://example.com" i], :not([scramjet-attr-href])[href^="https://example.com" i]), link:is([scramjet-attr-href$=".css"], :not([scramjet-attr-href])[href$=".css"])'
+  );
+  // Presence-only [href] stays intact while value selector inside :not() is rewritten
+  assert.equal(
+    ctx.rewriteScramjetSelector('a[href]:not([href^="#"])'),
+    'a[href]:not(:is([scramjet-attr-href^="#"], :not([scramjet-attr-href])[href^="#"]))'
+  );
+  // Quoted brackets inside non-URL attribute values are untouched
+  assert.equal(
+    ctx.rewriteScramjetSelector('div[title="foo[src=\'/luci.js\']"]'),
+    'div[title="foo[src=\'/luci.js\']"]'
+  );
+  // Already targeting scramjet-attr-* stays idempotent
+  assert.equal(
+    ctx.rewriteScramjetSelector('script[scramjet-attr-src*="/luci.js"]'),
+    'script[scramjet-attr-src*="/luci.js"]'
+  );
+  // Unquoted attribute value
+  assert.equal(
+    ctx.rewriteScramjetSelector('form[action*=luci]'),
+    'form:is([scramjet-attr-action*=luci], :not([scramjet-attr-action])[action*=luci])'
+  );
+
+  // installScramjetSelectorCompat wraps querySelectorAll and falls back on SyntaxError
+  const seen = [];
+  const fakeWin = {
+    Document: { prototype: {
+      querySelector(sel) { seen.push(['dq', sel]); return sel; },
+      querySelectorAll(sel) {
+        seen.push(['dqa', sel]);
+        if (sel.includes('BAD_CSS')) throw new SyntaxError('invalid');
+        return [sel];
+      }
+    } },
+    Element: { prototype: { querySelector(s) { return s; }, querySelectorAll(s) { return [s]; }, matches(s) { return Boolean(s); }, closest(s) { return s; } } },
+    DocumentFragment: { prototype: { querySelector(s) { return s; }, querySelectorAll(s) { return [s]; } } }
+  };
+  ctx.installScramjetSelectorCompat(fakeWin);
+  ctx.installScramjetSelectorCompat(fakeWin); // idempotent
+  assert.deepEqual(
+    fakeWin.Document.prototype.querySelectorAll('script[src*="/luci.js"]'),
+    ['script:is([scramjet-attr-src*="/luci.js"], :not([scramjet-attr-src])[src*="/luci.js"])']
+  );
+  assert.equal(seen.length, 1);
+  assert.throws(() => fakeWin.Document.prototype.querySelectorAll('script[src*="BAD_CSS"]'), SyntaxError);
+  assert.equal(seen.length, 3); // tried rewritten, caught, retried original
+});
+
+test('shouldUseServerTransportFallback and serverTransportFetch recover from Epoxy HTTP/2 PROTOCOL_ERROR and decode streaming envelopes', async () => {
+  const fetchCalls = [];
+  const encodeEnvelope = (meta, bodyBytes) => {
+    const metaBytes = new TextEncoder().encode(JSON.stringify(meta));
+    const full = new Uint8Array(4 + metaBytes.length + bodyBytes.length);
+    new DataView(full.buffer).setUint32(0, metaBytes.length, false);
+    full.set(metaBytes, 4);
+    full.set(bodyBytes, 4 + metaBytes.length);
+    return full;
+  };
+  const makeChunkedStream = (bytes, splits) => new ReadableStream({
+    start(controller) {
+      let offset = 0;
+      for (const size of splits) {
+        controller.enqueue(bytes.subarray(offset, offset + size));
+        offset += size;
+      }
+      if (offset < bytes.length) controller.enqueue(bytes.subarray(offset));
+      controller.close();
+    }
+  });
+
+  const ctx = vm.createContext({
+    URL,
+    Blob,
+    TextEncoder,
+    TextDecoder,
+    ReadableStream,
+    Uint8Array,
+    ArrayBuffer,
+    DataView,
+    authHeaders: (extra = {}) => ({ ...extra, 'X-Aurora-Token': 'test-tok' }),
+    fetch: async (url, init) => {
+      fetchCalls.push({ url, init });
+      const reqBuf = new Uint8Array(await init.body.arrayBuffer());
+      const reqMetaLen = new DataView(reqBuf.buffer).getUint32(0, false);
+      const reqMeta = JSON.parse(new TextDecoder().decode(reqBuf.subarray(4, 4 + reqMetaLen)));
+      if (reqMeta.url.endsWith('/empty')) {
+        const env = encodeEnvelope({ status: 204, statusText: 'No Content', headers: [['x-empty', '1']] }, new Uint8Array(0));
+        return { ok: true, status: 200, body: makeChunkedStream(env, [2, 5]) };
+      }
+      const env = encodeEnvelope(
+        {
+          status: 200,
+          statusText: 'OK',
+          headers: [['content-type', 'text/html'], ['set-cookie', 'a=1'], ['set-cookie', 'b=2']]
+        },
+        new TextEncoder().encode('hello gemini stream')
+      );
+      // Split across length header, meta JSON, and body chunks to exercise incremental framing decoder
+      return { ok: true, status: 200, body: makeChunkedStream(env, [2, 7, 15, 6]) };
+    }
+  });
+  vm.runInContext(
+    source.slice(
+      source.indexOf('const SCRAMJET_SELECTOR_URL_ATTRS ='),
+      source.indexOf('function rewriteScramjetSelector(')
+    ),
+    ctx
+  );
+
+  assert.equal(
+    ctx.shouldUseServerTransportFallback(new Error('Hyper client: hyper_util::client::legacy::Error(SendRequest, hyper::Error(Http2, Error { kind: Reset(StreamId(3), PROTOCOL_ERROR, Library) })) (client error (http2 error))')),
+    true
+  );
+  assert.equal(
+    ctx.shouldUseServerTransportFallback(new Error('Hyper client: hyper_util::client::legacy::Error(SendRequest, hyper::Error(Parse(TooLarge))) (client error (message head is too large))')),
+    true
+  );
+  assert.equal(ctx.shouldUseServerTransportFallback(new Error('HTTP ToStr: ToStrError')), true);
+  assert.equal(ctx.shouldUseServerTransportFallback(new Error('ECONNREFUSED')), false);
+
+  const res = await ctx.serverTransportFetch(new URL('https://gemini.google.com/app'), 'GET', null, [['accept', 'text/html']]);
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(res.headers)), [['content-type', 'text/html'], ['set-cookie', 'a=1'], ['set-cookie', 'b=2']]);
+  const text = await new Response(res.body).text();
+  assert.equal(text, 'hello gemini stream');
+  assert.equal(fetchCalls[0].url, '/api/transport-fetch');
+  assert.equal(fetchCalls[0].init.headers['X-Aurora-Token'], 'test-tok');
+
+  const res204 = await ctx.serverTransportFetch(new URL('https://gemini.google.com/empty'), 'GET', null, []);
+  assert.equal(res204.status, 204);
+  assert.equal(res204.body, null);
 });
 
 test('sw.js strips modern framing/isolation headers and guarantees COEP/CORP on proxied and 500 iframe responses', async () => {

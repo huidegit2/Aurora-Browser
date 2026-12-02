@@ -2723,6 +2723,270 @@ function loadEpoxyModule() {
   return import('/epoxy/index.mjs');
 }
 
+const SCRAMJET_SELECTOR_URL_ATTRS = new Set([
+  'src',
+  'href',
+  'action',
+  'data',
+  'poster',
+  'srcset',
+  'formaction',
+  'cite',
+  'background',
+  'ping',
+  'data-href'
+]);
+
+const SERVER_TRANSPORT_NULL_STATUSES = new Set([101, 103, 204, 205, 304]);
+const SERVER_TRANSPORT_FALLBACK_ORIGINS = new Set();
+
+function shouldUseServerTransportFallback(err) {
+  const msg = String(err && (err.message || err) || '');
+  return /http2|protocol_error|reset\s*\(\s*streamid|headers?_?overflow|header.*(limit|overflow|too large)|too many headers|parse\s*\(\s*toolarge\s*\)|message head is too large|tostrerror|failed to convert header to a str/i.test(msg);
+}
+
+function normalizeTransportHeaders(headers) {
+  const out = [];
+  if (!headers) return out;
+  if (Array.isArray(headers)) {
+    for (const pair of headers) {
+      if (Array.isArray(pair) && pair.length >= 2) {
+        out.push([String(pair[0]), String(pair[1] == null ? '' : pair[1])]);
+      }
+    }
+    return out;
+  }
+  if (typeof headers.forEach === 'function') {
+    headers.forEach((v, k) => out.push([String(k), String(v)]));
+    return out;
+  }
+  if (typeof headers === 'object') {
+    for (const [k, v] of Object.entries(headers)) {
+      if (Array.isArray(v)) {
+        for (const item of v) out.push([String(k), String(item)]);
+      } else if (v != null) {
+        out.push([String(k), String(v)]);
+      }
+    }
+  }
+  return out;
+}
+
+async function serverTransportFetch(remoteUrl, method, body, headers, signal) {
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const metaJson = JSON.stringify({
+    url: remoteUrl.href,
+    method: upperMethod,
+    headers: normalizeTransportHeaders(headers)
+  });
+  const encoder = new TextEncoder();
+  const metaBytes = encoder.encode(metaJson);
+  const lenBuf = new ArrayBuffer(4);
+  new DataView(lenBuf).setUint32(0, metaBytes.byteLength, false);
+  const parts = [lenBuf, metaBytes];
+  if (body != null && upperMethod !== 'GET' && upperMethod !== 'HEAD') {
+    parts.push(body);
+  }
+
+  const resp = await fetch('/api/transport-fetch', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: authHeaders({ 'Content-Type': 'application/octet-stream' }),
+    body: new Blob(parts),
+    signal
+  });
+
+  if (!resp.ok) {
+    let errMsg = `Transport fallback HTTP ${resp.status}`;
+    try {
+      const data = await resp.json();
+      if (data && data.error) errMsg = data.error;
+    } catch {}
+    throw new Error(errMsg);
+  }
+  if (!resp.body || typeof resp.body.getReader !== 'function') {
+    throw new Error('Transport fallback response body unavailable');
+  }
+
+  const reader = resp.body.getReader();
+  let buffered = new Uint8Array(0);
+  const appendBytes = (a, b) => {
+    if (!a.byteLength) return b;
+    const merged = new Uint8Array(a.byteLength + b.byteLength);
+    merged.set(a, 0);
+    merged.set(b, a.byteLength);
+    return merged;
+  };
+  const ensureBytes = async (needed) => {
+    while (buffered.byteLength < needed) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error('Transport fallback response truncated');
+      if (value && value.byteLength) buffered = appendBytes(buffered, value);
+    }
+  };
+
+  try {
+    await ensureBytes(4);
+    const metaLen = new DataView(buffered.buffer, buffered.byteOffset, 4).getUint32(0, false);
+    if (metaLen <= 0 || metaLen > 2 * 1024 * 1024) {
+      throw new Error('Transport fallback metadata length invalid');
+    }
+    await ensureBytes(4 + metaLen);
+    const metaText = new TextDecoder().decode(buffered.subarray(4, 4 + metaLen));
+    const meta = JSON.parse(metaText);
+    const leftover = buffered.slice(4 + metaLen);
+    buffered = new Uint8Array(0);
+
+    const status = Number(meta.status) || 502;
+    const statusText = typeof meta.statusText === 'string' ? meta.statusText : '';
+    const responseHeaders = Array.isArray(meta.headers) ? meta.headers : [];
+
+    if (upperMethod === 'HEAD' || SERVER_TRANSPORT_NULL_STATUSES.has(status)) {
+      reader.cancel().catch(() => {});
+      return { body: null, headers: responseHeaders, status, statusText };
+    }
+
+    const bodyStream = new ReadableStream({
+      start(controller) {
+        if (leftover.byteLength > 0) {
+          controller.enqueue(leftover);
+        }
+      },
+      async pull(controller) {
+        try {
+          const { value, done } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          if (value && value.byteLength > 0) {
+            controller.enqueue(value);
+          }
+        } catch (err) {
+          controller.error(err);
+        }
+      },
+      cancel(reason) {
+        return reader.cancel(reason).catch(() => {});
+      }
+    });
+
+    return { body: bodyStream, headers: responseHeaders, status, statusText };
+  } catch (err) {
+    reader.cancel().catch(() => {});
+    throw err;
+  }
+}
+
+function rewriteScramjetSelector(selector) {
+  if (typeof selector !== 'string' || selector.indexOf('[') === -1) return selector;
+  let out = '';
+  let changed = false;
+  let i = 0;
+  const len = selector.length;
+  while (i < len) {
+    const ch = selector[i];
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      let j = i + 1;
+      while (j < len) {
+        if (selector[j] === '\\') { j += 2; continue; }
+        if (selector[j] === quote) { j += 1; break; }
+        j += 1;
+      }
+      out += selector.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (ch === '\\') {
+      out += selector.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === '[') {
+      let j = i + 1;
+      let inQuote = '';
+      while (j < len) {
+        const c = selector[j];
+        if (c === '\\') { j += 2; continue; }
+        if (inQuote) {
+          if (c === inQuote) inQuote = '';
+          j += 1;
+          continue;
+        }
+        if (c === '"' || c === "'") { inQuote = c; j += 1; continue; }
+        if (c === ']') break;
+        j += 1;
+      }
+      if (j < len && selector[j] === ']') {
+        const inner = selector.slice(i + 1, j);
+        const m = inner.match(/^\s*([a-zA-Z][a-zA-Z0-9_-]*)\s*([~|^$*]?=)([\s\S]+)$/);
+        if (m && SCRAMJET_SELECTOR_URL_ATTRS.has(m[1].toLowerCase())) {
+          const attr = m[1].toLowerCase();
+          const op = m[2];
+          const rest = m[3];
+          out += `:is([scramjet-attr-${attr}${op}${rest}], :not([scramjet-attr-${attr}])[${inner}])`;
+          changed = true;
+          i = j + 1;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return changed ? out : selector;
+}
+
+function installScramjetSelectorCompat(win) {
+  if (!win || win.__auroraSelectorCompatInstalled) return;
+  try {
+    Object.defineProperty(win, '__auroraSelectorCompatInstalled', { value: true });
+  } catch {
+    win.__auroraSelectorCompatInstalled = true;
+  }
+  const wrapMethod = (proto, methodName) => {
+    if (!proto || typeof proto[methodName] !== 'function') return;
+    const orig = proto[methodName];
+    proto[methodName] = function auroraSelectorCompat(selector, ...rest) {
+      if (typeof selector === 'string' && selector.indexOf('[') !== -1) {
+        const rewritten = rewriteScramjetSelector(selector);
+        if (rewritten !== selector) {
+          try {
+            return orig.call(this, rewritten, ...rest);
+          } catch {}
+        }
+      }
+      return orig.call(this, selector, ...rest);
+    };
+  };
+  try {
+    wrapMethod(win.Document && win.Document.prototype, 'querySelector');
+    wrapMethod(win.Document && win.Document.prototype, 'querySelectorAll');
+    wrapMethod(win.Element && win.Element.prototype, 'querySelector');
+    wrapMethod(win.Element && win.Element.prototype, 'querySelectorAll');
+    wrapMethod(win.Element && win.Element.prototype, 'matches');
+    wrapMethod(win.Element && win.Element.prototype, 'closest');
+    wrapMethod(win.DocumentFragment && win.DocumentFragment.prototype, 'querySelector');
+    wrapMethod(win.DocumentFragment && win.DocumentFragment.prototype, 'querySelectorAll');
+  } catch {}
+}
+
+function createSelectorAttrCompatPlugin() {
+  if (typeof $scramjetController === 'undefined' || !$scramjetController.ManagedPlugin) return null;
+  class SelectorAttrCompatPlugin extends $scramjetController.ManagedPlugin {
+    constructor() {
+      super('aurora-selector-attr-compat', []);
+    }
+    install(frame) {
+      this.tap(frame.hooks.init.post, (ctx) => {
+        if (ctx && ctx.window) installScramjetSelectorCompat(ctx.window);
+      });
+    }
+  }
+  return new SelectorAttrCompatPlugin();
+}
+
 // 启动 Scramjet 内核：每一步及整个启动都有期限，失败后可再次点击角标/重试。
 // 超时的旧启动即使迟到也不能发布 Controller，始终保留 lite 回退。
 async function bootScramjet() {
@@ -2783,11 +3047,16 @@ async function bootScramjet() {
     const { default: EpoxyTransport } = await wait(loadEpoxyModule(), 'Epoxy 模块');
     const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const transport = new EpoxyTransport({ wisp: withToken(`${scheme}//${location.host}/wisp/`) });
-    // 兜底：若任意路径（如 Worker 远程传输）向 Epoxy 传入 ReadableStream 请求体，
-    // 先缓冲为 ArrayBuffer，确保发出标准 Content-Length 而非 chunked，兼容 OpenWrt LuCI 等 CGI 后台。
+    // 兜底：
+    // 1. 若任意路径（如 Worker 远程传输）向 Epoxy 传入 ReadableStream 请求体，
+    //    先缓冲为 ArrayBuffer，确保发出标准 Content-Length 而非 chunked，兼容 OpenWrt LuCI 等 CGI 后台。
+    // 2. 纯 http: 请求强制 Connection: close，避免陈旧 keep-alive Wisp 复用连接卡死。
+    // 3. 当上游触发 Epoxy HTTP/2 PROTOCOL_ERROR（如 Gemini 等超大响应头 >16KB 站点）时，
+    //    自动回退至服务端高上限流式 HTTP 通道（/api/transport-fetch）并按 origin 记忆，保证页面与流式接口稳定可用。
     if (typeof transport.request === 'function') {
       const rawTransportRequest = transport.request.bind(transport);
       transport.request = async (remote, method, body, headers, signal) => {
+        const remoteUrl = remote instanceof URL ? remote : new URL(String(remote));
         let nextBody = body;
         const upperMethod = String(method || 'GET').toUpperCase();
         if (
@@ -2799,11 +3068,23 @@ async function bootScramjet() {
           nextBody = await new Response(nextBody).arrayBuffer();
         }
         let nextHeaders = headers;
-        if (remote && remote.protocol === 'http:' && Array.isArray(headers)) {
+        if (remoteUrl.protocol === 'http:' && Array.isArray(headers)) {
           nextHeaders = headers.filter(([k]) => String(k || '').toLowerCase() !== 'connection');
           nextHeaders.push(['connection', 'close']);
         }
-        return rawTransportRequest(remote, method, nextBody, nextHeaders, signal);
+        if (SERVER_TRANSPORT_FALLBACK_ORIGINS.has(remoteUrl.origin)) {
+          return serverTransportFetch(remoteUrl, upperMethod, nextBody, nextHeaders, signal);
+        }
+        try {
+          return await rawTransportRequest(remoteUrl, method, nextBody, nextHeaders, signal);
+        } catch (err) {
+          if (shouldUseServerTransportFallback(err)) {
+            SERVER_TRANSPORT_FALLBACK_ORIGINS.add(remoteUrl.origin);
+            console.info(`[fn-browser] ${remoteUrl.origin} 触发 Epoxy HTTP/2 限制，自动切换服务端流式通道`);
+            return serverTransportFetch(remoteUrl, upperMethod, nextBody, nextHeaders, signal);
+          }
+          throw err;
+        }
       };
     }
     pendingController = new $scramjetController.Controller({
@@ -2964,6 +3245,12 @@ function navigateWithScramjet(tab, pane, targetUrl, sequence = tab.navigationSeq
   const frameEl = document.getElementById(`frame-${tab.id}`);
   const plugins = [];
   let sjFrame;
+  try {
+    const selectorPlugin = createSelectorAttrCompatPlugin();
+    if (selectorPlugin) plugins.push(selectorPlugin);
+  } catch (e) {
+    console.warn('[fn-browser] SelectorAttrCompatPlugin 初始化失败:', e);
+  }
   try {
     plugins.push(new $scramjetUtils.UrlWatcherPlugin((url) => {
       if (isCurrentNavigation(tab, pane, sequence) && tab.sjFrame === sjFrame && pane.querySelector('.proxy-frame') === frameEl) {

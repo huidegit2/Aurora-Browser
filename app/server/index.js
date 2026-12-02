@@ -8,6 +8,7 @@ const { URL } = require('url');
 const { readJson, writeJson } = require('./storage');
 const { createTlsManager } = require('./tls');
 const { createLiteProxy } = require('./lite-proxy');
+const { createTransportFetchHandler } = require('./transport-fetch');
 const { configureWispPrivateNetwork, resolveTargetAddresses } = require('./network-policy');
 const { isTrustedBrowserRequest, safeCookieValue } = require('./request-security');
 
@@ -123,6 +124,11 @@ const tlsManager = createTlsManager({
 
 const handleLiteProxy = createLiteProxy({
     tokenParam: TOKEN_PARAM,
+    allowPrivateNetworkProxy: () => allowPrivateNetworkProxy,
+    resolveTarget: resolveTargetAddresses
+});
+
+const handleTransportFetch = createTransportFetchHandler({
     allowPrivateNetworkProxy: () => allowPrivateNetworkProxy,
     resolveTarget: resolveTargetAddresses
 });
@@ -293,6 +299,10 @@ async function handleApi(req, res, pathname, parsedUrl) {
             uptime: Math.floor(process.uptime()),
             memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024)
         });
+    }
+
+    if (pathname === '/api/transport-fetch') {
+        return await handleTransportFetch(req, res);
     }
 
     if (pathname === '/api/bookmarks') {
