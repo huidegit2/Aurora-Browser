@@ -1002,3 +1002,182 @@ test('formatHeroDate formats solar date, weekday and Chinese lunar date', () => 
   vm.runInContext(applicationFunction('formatHeroDate'), h.context);
   assert.equal(h.context.formatHeroDate(new Date(2026, 11, 1)), '12月1日 星期二 十月廿三');
 });
+
+test('sw.js buffers POST request bodies to ArrayBuffer and strips embedder origin on top-level iframe navigations', async () => {
+  const swSource = fs.readFileSync(path.resolve(__dirname, '../app/www/sw.js'), 'utf8');
+  const listeners = new Map();
+  const routed = [];
+  const clientMap = new Map([
+    ['shell-client', { url: 'https://192.168.1.196:18921/' }],
+    ['proxied-client', { url: 'https://192.168.1.196:18921/~/sj/t1/f1/http%3A%2F%2F192.168.1.1%2Fcgi-bin%2Fluci' }]
+  ]);
+  const swSelf = {
+    location: { origin: 'https://192.168.1.196:18921' },
+    clients: {
+      async get(id) { return clientMap.get(id); },
+      claim: async () => {}
+    },
+    skipWaiting: () => {},
+    addEventListener(type, fn) { listeners.set(type, fn); }
+  };
+  const swContext = vm.createContext({
+    self: swSelf,
+    URL,
+    importScripts: () => {},
+    $scramjetController: {
+      shouldRoute: (e) => new URL(e.request.url).pathname.startsWith('/~/sj/'),
+      route: async (e) => {
+        routed.push(e);
+        return { ok: true };
+      }
+    }
+  });
+  vm.runInContext(swSource, swContext);
+  const onFetch = listeners.get('fetch');
+  assert.equal(typeof onFetch, 'function');
+
+  const dispatchFetch = async (event) => {
+    let responsePromise;
+    onFetch({
+      ...event,
+      respondWith(p) { responsePromise = p; }
+    });
+    assert.ok(responsePromise, 'Expected fetch event to be routed');
+    await responsePromise;
+    return routed[routed.length - 1];
+  };
+
+  // 1) POST form submission from inside proxied OpenWrt page: body buffered to ArrayBuffer, proxied clientId/referrer preserved.
+  const payloadBytes = new TextEncoder().encode('luci_username=root&luci_password=secret');
+  const postRouted = await dispatchFetch({
+    clientId: 'proxied-client',
+    resultingClientId: 'next-client',
+    request: {
+      url: 'https://192.168.1.196:18921/~/sj/t1/f1/http%3A%2F%2F192.168.1.1%2Fcgi-bin%2Fluci',
+      referrer: 'https://192.168.1.196:18921/~/sj/t1/f1/http%3A%2F%2F192.168.1.1%2Fcgi-bin%2Fluci',
+      destination: 'iframe',
+      mode: 'navigate',
+      method: 'POST',
+      cache: 'default',
+      headers: [['content-type', 'application/x-www-form-urlencoded']],
+      body: { fakeStream: true },
+      async arrayBuffer() { return payloadBytes.buffer.slice(0); }
+    }
+  });
+  assert.ok(postRouted.request.body instanceof ArrayBuffer);
+  assert.equal(new TextDecoder().decode(postRouted.request.body), 'luci_username=root&luci_password=secret');
+  assert.equal(postRouted.clientId, 'proxied-client');
+  assert.equal(postRouted.request.referrer, 'https://192.168.1.196:18921/~/sj/t1/f1/http%3A%2F%2F192.168.1.1%2Fcgi-bin%2Fluci');
+
+  // 2) Embedder-initiated iframe GET (address bar / bookmark / reload): strips shell clientId & referrer, keeps null body.
+  const reloadRouted = await dispatchFetch({
+    clientId: 'shell-client',
+    resultingClientId: 'reloaded-client',
+    request: {
+      url: 'https://192.168.1.196:18921/~/sj/t1/f2/http%3A%2F%2F192.168.1.1%2Fcgi-bin%2Fluci',
+      referrer: 'https://192.168.1.196:18921/',
+      destination: 'iframe',
+      mode: 'navigate',
+      method: 'GET',
+      cache: 'default',
+      headers: [],
+      body: null
+    }
+  });
+  assert.equal(reloadRouted.clientId, '');
+  assert.equal(reloadRouted.resultingClientId, 'reloaded-client');
+  assert.equal(reloadRouted.request.referrer, '');
+  assert.equal(reloadRouted.request.body, null);
+});
+
+test('bootScramjet wraps EpoxyTransport for buffered POST bodies, HTTP/1.1 Connection: close, and waits for SW updates', () => {
+  assert.match(source, /registration\.update\(\)/);
+  assert.match(source, /pendingSw\s*=\s*registration\s*&&\s*\(registration\.installing\s*\|\|\s*registration\.waiting\)/);
+  assert.match(source, /nextBody instanceof ReadableStream[\s\S]*new Response\(nextBody\)\.arrayBuffer\(\)/);
+  assert.match(source, /remote\.protocol === 'http:'[\s\S]*nextHeaders\.push\(\['connection', 'close'\]\)/);
+});
+
+test('sw.js strips modern framing/isolation headers and guarantees COEP/CORP on proxied and 500 iframe responses', async () => {
+  const swSource = fs.readFileSync(path.resolve(__dirname, '../app/www/sw.js'), 'utf8');
+  const listeners = new Map();
+  let nextMockResponse = null;
+  const swSelf = {
+    location: { origin: 'https://192.168.1.196:18921' },
+    clients: { async get() { return null; }, claim: async () => {} },
+    skipWaiting: () => {},
+    addEventListener(type, fn) { listeners.set(type, fn); }
+  };
+  const swContext = vm.createContext({
+    self: swSelf,
+    URL,
+    Headers,
+    Response,
+    importScripts: () => {},
+    $scramjetController: {
+      shouldRoute: (e) => new URL(e.request.url).pathname.startsWith('/~/sj/'),
+      route: async () => nextMockResponse
+    }
+  });
+  vm.runInContext(swSource, swContext);
+  const onFetch = listeners.get('fetch');
+
+  const dispatch = async (destination, mockResp) => {
+    nextMockResponse = mockResp;
+    let out;
+    onFetch({
+      clientId: '',
+      resultingClientId: 'c1',
+      request: {
+        url: 'https://192.168.1.196:18921/~/sj/t1/f1/https%3A%2F%2Fgemini.google.com%2F',
+        referrer: '',
+        destination,
+        mode: 'navigate',
+        method: 'GET',
+        cache: 'default',
+        headers: new Headers(),
+        body: null
+      },
+      respondWith(p) { out = p; }
+    });
+    return await out;
+  };
+
+  // 1) Strict Gemini-style 200 HTML response
+  const okResp = await dispatch('iframe', new Response('<h1>ok</h1>', {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'Document-Policy': 'force-load-at-top',
+      'Document-Isolation-Policy': 'isolate-and-require-corp',
+      'Integrity-Policy': 'blocked-destinations=(script)',
+      'Origin-Agent-Cluster': '?1',
+      'Supports-Loading-Mode': 'fenced-frame',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+      'Cross-Origin-Resource-Policy': 'same-site'
+    }
+  }));
+  assert.equal(okResp.status, 200);
+  assert.equal(okResp.headers.get('cross-origin-embedder-policy'), 'credentialless');
+  assert.equal(okResp.headers.get('cross-origin-resource-policy'), 'same-origin');
+  for (const blocked of [
+    'x-frame-options', 'content-security-policy', 'document-policy',
+    'document-isolation-policy', 'integrity-policy', 'origin-agent-cluster',
+    'supports-loading-mode', 'cross-origin-opener-policy'
+  ]) {
+    assert.equal(okResp.headers.get(blocked), null, `Expected ${blocked} to be stripped`);
+  }
+
+  // 2) 500 Internal Service Worker Error without COEP gets COEP: credentialless so Chromium shows it instead of ERR_BLOCKED_BY_RESPONSE
+  const errResp = await dispatch('iframe', new Response('Internal Service Worker Error', { status: 500 }));
+  assert.equal(errResp.status, 500);
+  assert.equal(errResp.headers.get('cross-origin-embedder-policy'), 'credentialless');
+  assert.equal(errResp.headers.get('cross-origin-resource-policy'), 'same-origin');
+
+  // 3) 204 No Content keeps null body without throwing
+  const noContent = await dispatch('empty', new Response(null, { status: 204 }));
+  assert.equal(noContent.status, 204);
+  assert.equal(noContent.headers.get('cross-origin-resource-policy'), 'same-origin');
+});

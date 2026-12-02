@@ -1,5 +1,14 @@
 # 更新日志
 
+## [1.0.32] - 2026-12-02
+
+### 代理内核兼容性修复
+
+- **修复 OpenWrt LuCI 等路由器后台登录无反应**：在 Service Worker（`app/www/sw.js`）与 `EpoxyTransport` 封装层对带请求体的非 `GET`/`HEAD` 请求先缓冲为 `ArrayBuffer` 再传输，确保发出标准定长 `Content-Length`（不再走无长度的 `Transfer-Encoding: chunked`），解决 OpenWrt 25.12 CGI 读不到表单体及 Safari/WebKit 传流异常的问题。
+- **修复 `SameSite=strict` 会话 Cookie 丢态与 HTTP/1.1 空闲连接卡死**：外壳发起的顶层 iframe 导航自动清理宿主来源，避免跨站误判拦截 OpenWrt 等内网后台的 `SameSite=strict` Cookie；对明文 `http:` 请求补齐 `Connection: close`，消除服务端空闲断连后复用陈旧 Wisp 连接导致的挂起。
+- **修复 Gemini 等现代站点报 `ERR_BLOCKED_BY_RESPONSE`（被拒绝连接）**：在 Service Worker 侧统一剥离 `Document-Policy`、`Document-Isolation-Policy`、`Integrity-Policy`、`Origin-Agent-Cluster`、`Supports-Loading-Mode`、`X-Frame-Options`、`CSP` 等现代阻断响应头，并统一补齐与外壳一致的 `COEP: credentialless` 与 `CORP: same-origin`（含 500 错误页兜底）。
+- **修复更新版本后 Service Worker 激活竞态**：`bootScramjet()` 新增显式 `registration.update()` 并等待新版 SW 激活与接管控制权后再初始化 Controller，避免升级 FPK 后首次打开页面触发 404。
+
 ## [1.0.31] - 2026-12-01
 
 ### 界面重构与移动端适配

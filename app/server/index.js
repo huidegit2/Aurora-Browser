@@ -445,7 +445,7 @@ function serveStatic(req, res, pathname) {
         }
         const ext = path.extname(filePath).toLowerCase();
         const headers = { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' };
-        if (relPath === '/index.html') {
+        if (relPath.replace(/\\/g, '/') === '/index.html') {
             Object.assign(headers, CROSS_ORIGIN_ISOLATION_HEADERS);
         }
         res.writeHead(200, headers);

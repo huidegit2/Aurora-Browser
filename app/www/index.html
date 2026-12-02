@@ -2744,8 +2744,24 @@ async function bootScramjet() {
       scope: '/',
       updateViaCache: 'none'
     }), 'Service Worker 注册');
+    if (registration && typeof registration.update === 'function') {
+      await wait(registration.update(), 'Service Worker 更新检查').catch(() => {});
+    }
+    const pendingSw = registration && (registration.installing || registration.waiting);
+    if (pendingSw && pendingSw.state !== 'activated') {
+      await wait(new Promise((resolve) => {
+        const onState = () => {
+          if (pendingSw.state === 'activated' || pendingSw.state === 'redundant') {
+            pendingSw.removeEventListener('statechange', onState);
+            resolve();
+          }
+        };
+        pendingSw.addEventListener('statechange', onState);
+        onState();
+      }), 'Service Worker 更新激活');
+    }
     await wait(navigator.serviceWorker.ready, 'Service Worker 激活');
-    if (!navigator.serviceWorker.controller) {
+    if (!navigator.serviceWorker.controller || (registration && registration.active && navigator.serviceWorker.controller !== registration.active)) {
       let listener;
       let timer;
       await wait(new Promise((resolve) => {
@@ -2767,6 +2783,29 @@ async function bootScramjet() {
     const { default: EpoxyTransport } = await wait(loadEpoxyModule(), 'Epoxy 模块');
     const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const transport = new EpoxyTransport({ wisp: withToken(`${scheme}//${location.host}/wisp/`) });
+    // 兜底：若任意路径（如 Worker 远程传输）向 Epoxy 传入 ReadableStream 请求体，
+    // 先缓冲为 ArrayBuffer，确保发出标准 Content-Length 而非 chunked，兼容 OpenWrt LuCI 等 CGI 后台。
+    if (typeof transport.request === 'function') {
+      const rawTransportRequest = transport.request.bind(transport);
+      transport.request = async (remote, method, body, headers, signal) => {
+        let nextBody = body;
+        const upperMethod = String(method || 'GET').toUpperCase();
+        if (
+          upperMethod !== 'GET' &&
+          upperMethod !== 'HEAD' &&
+          typeof ReadableStream === 'function' &&
+          nextBody instanceof ReadableStream
+        ) {
+          nextBody = await new Response(nextBody).arrayBuffer();
+        }
+        let nextHeaders = headers;
+        if (remote && remote.protocol === 'http:' && Array.isArray(headers)) {
+          nextHeaders = headers.filter(([k]) => String(k || '').toLowerCase() !== 'connection');
+          nextHeaders.push(['connection', 'close']);
+        }
+        return rawTransportRequest(remote, method, nextBody, nextHeaders, signal);
+      };
+    }
     pendingController = new $scramjetController.Controller({
       serviceworker,
       transport,
