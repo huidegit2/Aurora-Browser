@@ -170,6 +170,10 @@
     background: var(--accent-soft);
     color: var(--accent);
   }
+  #reloadBtn.loading .reload-icon,
+  #reloadBtn:not(.loading) .stop-icon {
+    display: none;
+  }
 
   /* 合一地址胶囊 */
   .omnibox {
@@ -209,7 +213,9 @@
     color: var(--text-muted);
   }
 
-  .omnibox-lock {
+  .omnibox-lock,
+  .omni-clear,
+  .omni-delete {
     width: 24px;
     height: 24px;
     border-radius: 7px;
@@ -223,12 +229,18 @@
     flex-shrink: 0;
     transition: background-color 0.15s ease, color 0.15s ease;
   }
-  .omnibox-lock:hover {
+  .omnibox-lock:hover,
+  .omni-clear:hover,
+  .omni-delete:hover {
     background: var(--bg-tab-hover);
     color: var(--text-primary);
   }
   .omnibox-lock.secure { color: var(--success); }
   .omnibox-lock.warn { color: var(--warning); }
+  .omni-clear,
+  .omni-delete { font-size: 17px; }
+  .omnibox:not(:focus-within) .omni-clear,
+  .url-input:placeholder-shown + .omni-clear { display: none; }
 
   .star-btn {
     width: 24px;
@@ -272,15 +284,18 @@
 
   /* 标签栏（固定在地址栏上方，移动端同样位于顶部） */
   .tab-strip {
+    --new-tab-size: 28px;
+    --tab-inset: 2px;
     order: 0;
     flex: 1 1 100%;
     min-width: 0;
     display: flex;
     align-items: center;
     height: 32px;
-    padding: 0 2px;
+    padding: 0 var(--tab-inset);
     gap: 5px;
     overflow-x: auto;
+    scroll-padding-inline: var(--tab-inset) calc(var(--tab-inset) + var(--new-tab-size) + 5px);
     scrollbar-width: none;
   }
   .tab-strip::-webkit-scrollbar { display: none; }
@@ -424,11 +439,15 @@
   }
 
   .new-tab-btn {
-    width: 28px;
-    height: 28px;
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    width: var(--new-tab-size);
+    height: var(--new-tab-size);
     border: none;
     border-radius: 8px;
-    background: transparent;
+    background: var(--bg-card-solid);
+    box-shadow: var(--shadow-sm);
     color: var(--text-secondary);
     font-size: 18px;
     cursor: pointer;
@@ -439,7 +458,7 @@
     transition: background-color 0.15s, color 0.15s;
   }
   .new-tab-btn:hover {
-    background: var(--bg-tab-hover);
+    background: var(--bg-grouped);
     color: var(--text-primary);
   }
 
@@ -555,6 +574,7 @@
     text-overflow: ellipsis;
     max-width: 44%;
   }
+  .omni-row:hover { background: var(--bg-tab-hover); }
   .omni-row.selected {
     background: var(--accent-soft);
   }
@@ -653,6 +673,7 @@
   .blocked-notice-card p {
     margin-top: 8px;
     color: var(--text-secondary);
+    overflow-wrap: anywhere;
   }
 
   /* 侧边栏（历史 / 书签） */
@@ -849,6 +870,11 @@
     top: 88px;
     right: 10px;
     width: 268px;
+    --menu-reserved: 16px;
+    max-height: calc(100vh - var(--menu-reserved));
+    max-height: calc(100dvh - var(--menu-reserved));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--bg-menu);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
@@ -864,6 +890,7 @@
     transform-origin: top right;
     transition: opacity 100ms var(--ease-out), transform 100ms var(--ease-out), visibility 0s linear 100ms;
   }
+  #menuPopup { --menu-reserved: 96px; }
   .menu-popup.open {
     opacity: 1;
     visibility: visible;
@@ -984,6 +1011,25 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .status-bar.page-error {
+    height: auto;
+    min-height: 32px;
+    padding-block: 4px;
+    border-radius: 16px;
+  }
+  .page-error .status-text {
+    white-space: normal;
+    color: var(--text-primary);
+  }
+  .status-bar.page-error.has-issue {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .page-error.has-issue .engine-badge,
+  .status-bar.page-error.has-issue #statusZoom {
+    display: none;
   }
   .startup-notice {
     max-width: 220px;
@@ -1259,6 +1305,8 @@
     padding: 0 4px;
   }
   .add-bm-link {
+    border: 0;
+    background: transparent;
     color: var(--accent);
     cursor: pointer;
     font-size: 12.5px;
@@ -1358,18 +1406,15 @@
     display: none;
     align-items: center;
     justify-content: center;
-    z-index: 200;
-    padding: 16px;
-  }
-  .modal-backdrop {
     z-index: 1000;
+    padding: 16px;
   }
   .modal-mask.open,
   .modal-backdrop.open {
     display: flex;
   }
   .modal-mask-lock {
-    z-index: 300;
+    z-index: 1300;
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
   }
@@ -1398,6 +1443,7 @@
   .modal-card-bm {
     width: min(420px, 94vw);
     padding: 20px;
+    overflow-y: auto;
   }
   .modal-card-bm h3 {
     font-size: 16px;
@@ -1435,6 +1481,7 @@
   }
   .diag-foot {
     justify-content: space-between;
+    flex-wrap: wrap;
   }
 
   .settings-group {
@@ -1583,6 +1630,8 @@
   .aurora-select-menu {
     position: fixed;
     min-width: 176px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 5px;
     border-radius: 12px;
     background: var(--bg-menu);
@@ -1806,6 +1855,23 @@
     font-size: 11.5px;
     color: var(--text-muted);
   }
+  .action-notice {
+    position: fixed;
+    z-index: 1500;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 10px 16px;
+    border-radius: 12px;
+    box-shadow: var(--shadow-md);
+    background: var(--bg-card-solid);
+    color: var(--text-primary);
+    font-size: 13px;
+    pointer-events: none;
+  }
+  .action-notice:empty { display: none; }
 
   /* 共享交互反馈 */
   button,
@@ -1870,8 +1936,23 @@
     .cards-grid {
       grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     }
-    .status-text {
+    .status-bar:not(.is-loading) .status-text,
+    .status-bar.page-error .engine-badge {
       display: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .safari-chrome {
+      column-gap: 4px;
+      padding-inline: 6px;
+    }
+    #themeBtn { display: none; }
+    .omnibox {
+      min-width: 0;
+      flex-basis: 0;
+      gap: 2px;
+      padding-inline: 4px;
     }
   }
 
@@ -1892,10 +1973,12 @@
       display: contents;
     }
     .tab-strip {
+      --new-tab-size: 36px;
+      --tab-inset: 10px;
       grid-area: tabs;
       height: auto;
       min-height: 44px;
-      padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+      padding: calc(4px + env(safe-area-inset-top, 0px)) var(--tab-inset) 4px;
       background: var(--chrome-surface);
       -webkit-backdrop-filter: blur(22px) saturate(180%);
       backdrop-filter: blur(22px) saturate(180%);
@@ -1903,15 +1986,14 @@
       z-index: 58;
     }
     .tab-item {
-      height: 32px;
+      height: 36px;
+      gap: 4px;
       min-width: 92px;
-      max-width: 152px;
+      max-width: 172px;
       padding: 0 7px 0 9px;
       border-radius: 999px;
     }
     .new-tab-btn {
-      width: 32px;
-      height: 32px;
       border-radius: 999px;
     }
     .https-prompt-bar {
@@ -2000,10 +2082,6 @@
       pointer-events: auto;
       transform: translateY(0);
     }
-    .status-text {
-      display: none;
-    }
-
     .sidebar {
       position: absolute;
       inset: 0 0 0 auto;
@@ -2020,7 +2098,8 @@
       flex: 1;
       width: auto;
     }
-    .menu-popup {
+    #menuPopup {
+      --menu-reserved: calc(72px + env(safe-area-inset-bottom, 0px) + env(safe-area-inset-top, 0px));
       top: auto;
       bottom: calc(64px + env(safe-area-inset-bottom, 0px));
       right: 10px;
@@ -2090,10 +2169,14 @@
     }
   }
 
-  @media (max-width: 360px) {
-    #reloadBtn {
-      display: none;
+  @media (max-width: 360px) and (hover: none) and (pointer: coarse) {
+    .chrome-nav-left,
+    .chrome-nav-right {
+      padding-inline: 2px;
     }
+    .chrome-nav-left .nav-btn,
+    .chrome-nav-right .nav-btn { width: 34px; }
+    .omnibox { padding-inline: 2px; }
   }
 
   @media (max-width: 460px) {
@@ -2112,12 +2195,19 @@
   }
 
   @media (hover: none) {
-    .tab-close { opacity: 1; width: 26px; height: 26px; }
-    .tab-sleep-btn { opacity: 1; width: 26px; height: 26px; }
+    .tab-close,
+    .tab-sleep-btn { opacity: 1; width: 32px; height: 32px; }
+    .menu-item { min-height: 40px; }
+    .menu-zoom-row .zoom-btn { width: 36px; height: 36px; }
     .site-del { opacity: 1; }
+    .site-del,
+    .side-del,
+    .status-zoom,
     .side-close,
     .find-btn,
     .omnibox-lock,
+    .omni-clear,
+    .omni-delete,
     .star-btn { min-width: 32px; min-height: 32px; }
     .btn,
     .hero-go-btn { min-height: 38px; }
@@ -2129,7 +2219,7 @@
       scroll-behavior: auto !important;
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition: none !important;
     }
   }
 
@@ -2199,7 +2289,8 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
       </button>
       <button class="nav-btn" id="reloadBtn" title="刷新 (Ctrl+R)">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        <svg class="reload-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        <svg class="stop-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
       <button class="nav-btn" id="homeBtn" title="新标签页">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
@@ -2214,10 +2305,16 @@
         type="text"
         class="url-input"
         id="urlInput"
+        role="combobox"
+        aria-label="搜索或输入网址"
+        aria-autocomplete="both"
+        aria-controls="omniDropdown"
+        aria-expanded="false"
         placeholder="搜索或输入网址..."
         autocomplete="off"
         spellcheck="false"
       />
+      <button class="omni-clear" id="urlClearBtn" type="button" title="清空地址栏" aria-label="清空地址栏">×</button>
       <button class="star-btn" id="starBtn" title="收藏当前页面">☆</button>
       <div class="loading-bar" id="loadingBar"></div>
     </div>
@@ -2227,14 +2324,14 @@
     </div>
 
     <div class="chrome-nav-right">
-      <button class="nav-btn" id="sidebarBtn" title="侧边栏：历史 / 书签 (Ctrl+H)">
+      <button class="nav-btn" id="sidebarBtn" title="侧边栏：历史 / 书签 (Ctrl+H)" aria-controls="sidebar" aria-expanded="false">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
       </button>
       <button class="nav-btn" id="themeBtn" title="切换深浅色主题">
         <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
-      <button class="nav-btn" id="menuBtn" title="菜单">
+      <button class="nav-btn" id="menuBtn" title="菜单" aria-controls="menuPopup" aria-expanded="false">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
       </button>
     </div>
@@ -2252,7 +2349,7 @@
   </div>
 
   <!-- 地址栏下拉 -->
-  <div class="omni-dropdown" id="omniDropdown"></div>
+  <div class="omni-dropdown" id="omniDropdown" role="listbox" aria-label="地址栏建议"></div>
 
   <!-- 书签快捷栏 -->
   <div class="bookmark-bar" id="bookmarkBar"></div>
@@ -2321,17 +2418,18 @@
   <!-- 左下角悬浮状态胶囊 -->
   <div class="status-bar" id="statusBar">
     <span class="engine-badge" id="engineBadge" title="当前代理内核状态">检测中...</span>
-    <span class="status-text" id="statusText"></span>
+    <span class="status-text" id="statusText" role="status"></span>
+    <button class="status-zoom" id="pageRetryBtn" type="button" aria-label="重新加载当前页面" hidden>重试</button>
     <span id="startupNotice" class="startup-notice" role="status">正在验证访问权限…</span>
     <button class="status-zoom" id="startupRetryBtn" type="button" hidden>重试</button>
     <button class="status-zoom" id="statusZoom" data-zoomed="0" title="页面缩放，点击重置为 100%">100%</button>
   </div>
 
   <!-- 二级设置弹窗 -->
-  <div class="modal-mask" id="settingsModal">
+  <div class="modal-mask" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-card modal-card-settings">
       <div class="modal-head">
-        <span>设置</span>
+        <span id="settingsTitle">设置</span>
         <button class="side-close" id="settingsCloseBtn" title="关闭">×</button>
       </div>
       <div class="modal-body">
@@ -2422,15 +2520,15 @@
   </div>
 
   <!-- 访问密码解锁弹窗 -->
-  <div class="modal-mask modal-mask-lock" id="authLockModal">
+  <div class="modal-mask modal-mask-lock" id="authLockModal" role="dialog" aria-modal="true" aria-labelledby="authLockTitle">
     <div class="modal-card modal-card-lock">
       <div class="modal-head">
-        <span>极光浏览器已启用访问保护</span>
+        <span id="authLockTitle">极光浏览器已启用访问保护</span>
       </div>
       <div class="modal-body">
         <div class="lock-desc">请输入访问密码以继续使用网页代理、书签与历史记录。</div>
         <input type="password" class="auth-lock-input" id="authLockInput" placeholder="输入访问密码..." autocomplete="current-password" />
-        <div class="fs-err" id="authLockErr"></div>
+        <div class="fs-err" id="authLockErr" role="alert"></div>
       </div>
       <div class="modal-foot">
         <button class="btn btn-primary" id="authLockSubmitBtn" type="button">解锁</button>
@@ -2439,10 +2537,10 @@
   </div>
 
   <!-- 连接自检弹窗 -->
-  <div class="modal-mask" id="diagModal">
+  <div class="modal-mask" id="diagModal" role="dialog" aria-modal="true" aria-labelledby="diagTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <span>连接与内核自检</span>
+        <span id="diagTitle">连接与内核自检</span>
         <button class="side-close" id="diagCloseBtn" title="关闭">×</button>
       </div>
       <div class="modal-body" id="diagBody"></div>
@@ -2459,15 +2557,15 @@
 </div>
 
 <!-- 添加书签弹窗 -->
-<div class="modal-backdrop" id="bookmarkModal">
+<div class="modal-backdrop" id="bookmarkModal" role="dialog" aria-modal="true" aria-labelledby="bookmarkTitle">
   <div class="modal-card modal-card-bm">
-    <h3>添加快捷书签</h3>
+    <h3 id="bookmarkTitle">添加快捷书签</h3>
     <div class="form-group">
-      <label>网站名称</label>
+      <label for="bmTitleInput">网站名称</label>
       <input type="text" id="bmTitleInput" placeholder="例如：路由器后台" />
     </div>
     <div class="form-group">
-      <label>网址 (URL)</label>
+      <label for="bmUrlInput">网址 (URL)</label>
       <input type="text" id="bmUrlInput" placeholder="http://192.168.1.1" />
     </div>
     <div class="form-group">
@@ -2483,12 +2581,15 @@
         <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
       </button>
     </div>
+    <div class="fs-err" id="bookmarkError" role="alert"></div>
     <div class="modal-actions">
       <button class="btn" id="closeBmModal">取消</button>
       <button class="btn btn-primary" id="saveBmBtn">保存</button>
     </div>
   </div>
 </div>
+
+<div class="action-notice" id="actionNotice" role="status" aria-live="polite"></div>
 
 <!-- 定制浮动下拉菜单 -->
 <div class="aurora-select-menu" id="auroraSelectMenu" role="listbox"></div>
@@ -2554,6 +2655,14 @@ async function fetchJson(url, options = {}, timeoutMs = 6000) {
   })(), timeoutMs, '请求超时，请重试', () => { if (abort) abort.abort(); });
 }
 
+let noticeTimer;
+function showNotice(message) {
+  const notice = document.getElementById('actionNotice');
+  clearTimeout(noticeTimer);
+  notice.textContent = message;
+  noticeTimer = setTimeout(() => { notice.textContent = ''; }, 3500);
+}
+
 function setStartupIssue(key, message) {
   if (message) state.startup.issues[key] = message;
   else delete state.startup.issues[key];
@@ -2580,14 +2689,25 @@ const state = {
   tabs: [],
   activeTabId: null,
   bookmarks: [],
+  bookmarkRequest: 0,
+  bookmarkForm: 0,
+  deletingBookmarks: new Set(),
   historyCache: [],
-  settings: { searchEngine: 'bing', theme: 'system', autoSleepMinutes: 0 },
+  historyRequest: 0,
+  clearingHistory: false,
+  deletingHistory: new Set(),
+  settings: { searchEngine: 'bing', theme: 'system', autoSleepMinutes: 0, showBookmarksBar: true },
+  settingsRevision: {},
+  preferenceWrites: new Map(),
+  savingPrivateNetwork: false,
+  savingPassword: false,
+  diagnosticAbort: null,
   engineMode: 'lite',
   privateNetworkProxy: false,
   privateNetworkProxyLocked: false,
-  ui: { showBookmarksBar: true, sidebarOpen: false, sidebarPanel: 'history' },
+  ui: { sidebarOpen: false, sidebarPanel: 'history', dialog: null, dialogOpener: null },
   sj: { ready: false, controller: null, bootPromise: null, attempt: 0, keepaliveTimer: null },
-  startup: { authenticated: false, issues: {}, promise: null },
+  startup: { authenticated: false, issues: {}, promise: null, navigationReady: null },
   https: { enabled: false, port: 18921, mode: 'ca' }
 };
 
@@ -2605,6 +2725,15 @@ function fromBase64Url(b64) {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return new TextDecoder().decode(bytes);
+}
+
+function isComposingKey(event) {
+  return event.isComposing || event.keyCode === 229;
+}
+
+function resolveSearch(text) {
+  const engine = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.bing;
+  return { name: engine.name, url: engine.url + encodeURIComponent(text) };
 }
 
 // 智能识别用户输入是网址还是搜索词
@@ -2625,8 +2754,7 @@ function resolveUserInput(raw) {
     return `https://${text}`;
   }
 
-  const engine = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.bing;
-  return engine.url + encodeURIComponent(text);
+  return resolveSearch(text).url;
 }
 
 // 构造轻量代理访问地址（内网设备与 Scramjet 不可用时的回退路径）
@@ -2688,7 +2816,7 @@ function kernelLabelForActiveTab() {
   if (tab && tab.kernel === 'lite') return '轻量直连内核';
   if (tab && tab.kernel === 'blocked') return '局域网访问已阻止';
   if (state.sj.ready) return 'Scramjet 内核';
-  if (state.engineMode === 'scramjet') return 'Scramjet 内核启动中…';
+  if (state.sj.bootPromise && !state.startup.issues.kernel) return 'Scramjet 内核启动中…';
   return '轻量直连内核';
 }
 
@@ -3127,34 +3255,67 @@ async function bootScramjet() {
   return bootPromise;
 }
 
-// Scramjet 帧内发生导航（点击链接、重定向等）时同步地址栏与标签状态
-function onScramjetUrlChange(tabId, url) {
-  const tab = state.tabs.find((t) => t.id === tabId);
-  if (!state.startup.authenticated || !tab || tab.pendingNavigation || tab.kernel !== 'scramjet' || !url || !/^https?:\/\//i.test(url)) return;
-  const isProgrammatic = tab.sjExpectUrl === url;
-  tab.sjExpectUrl = null;
-  if (tab.url === url) return;
-
-  // In-page clicks must become real history entries, otherwise back/forward
-  // jumps to the last manually typed URL instead of the previous page.
-  if (!isProgrammatic) {
-    tab.history = tab.history.slice(0, tab.historyIndex + 1);
-    tab.history.push(url);
-    tab.historyIndex = tab.history.length - 1;
-  }
-  tab.url = url;
+function normalizeNavigationUrl(url) {
   try {
-    tab.title = new URL(url).hostname;
-  } catch {}
-  renderTabStrip();
-  if (tabId === state.activeTabId) syncToolbarWithActiveTab();
-  if (!isProgrammatic) {
-    fetch('/api/history', {
-      method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ title: tab.title, url })
-    }).catch(() => {});
+    return new URL(url).href;
+  } catch {
+    return url;
   }
+}
+
+function recordVisit(tab) {
+  fetch('/api/history', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ title: tab.title, url: tab.url })
+  }).then((response) => {
+    if (response.ok && state.ui.sidebarOpen && state.ui.sidebarPanel === 'history') renderSidebarPanel();
+  }).catch(() => {});
+}
+
+// 只有导航被接收后才提交历史。后退、前进和首个落地地址都更新原来的条目。
+function commitTabUrl(tab, url, index = null) {
+  if (index === null) {
+    index = tab.historyIndex;
+    if (tab.history[index] !== url) {
+      index++;
+      tab.history.length = index;
+    }
+  }
+  tab.history[index] = url;
+  // 登录等跳转可能落回紧邻的上一页，合并相同条目并保留其余前进记录。
+  if (tab.history[index + 1] === url) tab.history.splice(index + 1, 1);
+  if (index > 0 && tab.history[index - 1] === url) {
+    tab.history.splice(index, 1);
+    index--;
+  }
+  tab.historyIndex = index;
+  tab.url = url;
+  if (url === 'fn://newtab') tab.title = '新标签页';
+  else {
+    try { tab.title = new URL(url).hostname; } catch { tab.title = url; }
+  }
+  if (tab.id === state.activeTabId) resetFindState();
+}
+
+function acceptNavigation(tab) {
+  const pending = tab.pendingNavigation;
+  if (!pending) return;
+  commitTabUrl(tab, pending.url, pending.index);
+  tab.pendingNavigation = false;
+}
+
+function syncFrameLocation(tab, rawUrl, title = '') {
+  if (!state.startup.authenticated || tab.pendingNavigation) return;
+  const url = typeof rawUrl === 'string' && /^https?:\/\//i.test(rawUrl) ? normalizeNavigationUrl(rawUrl) : null;
+  const changed = url && url !== tab.url;
+  if (changed) commitTabUrl(tab, url, tab.awaitingLocation ? tab.historyIndex : null);
+  if (url) tab.awaitingLocation = false;
+  if (!changed && (!title || title === tab.title)) return;
+  if (title) tab.title = title;
+  if (changed) recordVisit(tab);
+  renderTabStrip();
+  if (tab.id === state.activeTabId) syncToolbarWithActiveTab();
 }
 
 function isCurrentNavigation(tab, pane, sequence) {
@@ -3174,7 +3335,7 @@ function disposeTabFrame(tab, pane) {
   const sjFrame = tab.sjFrame;
   const frames = sjFrame && sjFrame.controller && sjFrame.controller.frames;
   tab.sjFrame = null;
-  tab.sjExpectUrl = null;
+  tab.awaitingLocation = false;
   try { if (sjFrame && typeof sjFrame.destroy === 'function') sjFrame.destroy(); } catch {}
   // Controller 0.1.0 has no Frame.destroy(); release its public registry entry.
   // Use the owning controller even if the active controller has been replaced.
@@ -3191,18 +3352,20 @@ function disposeTabFrame(tab, pane) {
 }
 
 // Loading callbacks and deadlines belong to one navigation of one live tab.
-function watchTabFrame(tab, pane, frame, sequence) {
+function watchTabFrame(tab, pane, frame) {
   clearTabFrameWatch(tab);
-  const current = () => isCurrentNavigation(tab, pane, sequence) && pane.querySelector('.proxy-frame') === frame;
+  // 准备新地址时保留旧页面及事件，取消后可继续使用原页面。
+  const current = () => !tab.pendingNavigation && pane.querySelector('.proxy-frame') === frame;
   const finish = (message = '') => {
     if (!current()) return;
     clearTimeout(tab.loadTimer);
     tab.loadTimer = null;
     tab.loadError = message;
-    showLoading(false, tab.id, sequence);
+    showLoading(false, tab.id);
   };
   const onLoad = () => {
     if (!current()) return;
+    if (tab.kernel === 'scramjet') tab.awaitingLocation = false;
     finish();
     if (tab.sleepScroll) {
       const position = tab.sleepScroll;
@@ -3250,8 +3413,8 @@ function navigateWithScramjet(tab, pane, targetUrl, sequence = tab.navigationSeq
   }
   try {
     plugins.push(new $scramjetUtils.UrlWatcherPlugin((url) => {
-      if (isCurrentNavigation(tab, pane, sequence) && tab.sjFrame === sjFrame && pane.querySelector('.proxy-frame') === frameEl) {
-        onScramjetUrlChange(tab.id, url);
+      if (tab.sjFrame === sjFrame && pane.querySelector('.proxy-frame') === frameEl) {
+        syncFrameLocation(tab, url);
       }
     }));
   } catch (e) {
@@ -3260,9 +3423,9 @@ function navigateWithScramjet(tab, pane, targetUrl, sequence = tab.navigationSeq
   sjFrame = state.sj.controller.createFrame(frameEl, { plugins });
   tab.sjFrame = sjFrame;
   applyZoom(tab);
-  watchTabFrame(tab, pane, frameEl, sequence);
-  tab.pendingNavigation = false;
-  tab.sjExpectUrl = targetUrl;
+  watchTabFrame(tab, pane, frameEl);
+  acceptNavigation(tab);
+  tab.awaitingLocation = true;
   sjFrame.go(targetUrl);
   return true;
 }
@@ -3381,10 +3544,11 @@ async function navigateWithLite(tab, pane, targetUrl, sequence = tab.navigationS
   if (!isCurrentNavigation(tab, pane, sequence)) return false;
   disposeTabFrame(tab, pane);
   tab.kernel = 'lite';
-  tab.pendingNavigation = false;
+  acceptNavigation(tab);
+  tab.awaitingLocation = true;
   pane.innerHTML = `<iframe class="proxy-frame" id="frame-${tab.id}" name="aurora-${tab.id}" src="${proxySrc}" sandbox="allow-scripts allow-forms allow-downloads" referrerpolicy="no-referrer"></iframe>`;
   applyZoom(tab);
-  watchTabFrame(tab, pane, document.getElementById(`frame-${tab.id}`), sequence);
+  watchTabFrame(tab, pane, document.getElementById(`frame-${tab.id}`));
   return true;
 }
 
@@ -3484,7 +3648,10 @@ function tabHasActiveMedia(tab) {
 function sleepTab(tabId, manual = false) {
   const tab = state.tabs.find((item) => item.id === tabId);
   if (!tab || tab.id === state.activeTabId || tab.url === 'fn://newtab' || tab.loading || tab.pendingNavigation || tab.sleeping) return false;
-  if (!manual && tabHasActiveMedia(tab)) return false;
+  if (!manual && tabHasActiveMedia(tab)) {
+    scheduleBackgroundTabSleep(tab);
+    return false;
+  }
   const pane = document.getElementById(`pane-${tab.id}`);
   const frame = pane && pane.querySelector('.proxy-frame');
   if (!pane || !frame) return false;
@@ -3515,7 +3682,7 @@ function wakeTab(tabId) {
   tab.sleeping = false;
   tab.sleepingUrl = null;
   tab.kernel = null;
-  navigateTab(tab.id, targetUrl, true);
+  navigateTab(tab.id, targetUrl, tab.historyIndex);
   return true;
 }
 
@@ -3546,16 +3713,16 @@ function refreshBackgroundTabSleepTimers() {
   });
 }
 
-function createTab(initialUrl = 'fn://newtab') {
+function createTab(initialUrl = 'fn://newtab', restored = null) {
   if (!state.startup.authenticated) return null;
   const id = 'tab-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
   const tab = {
     id,
     title: '新标签页',
     url: initialUrl,
-    history: [initialUrl],
-    historyIndex: 0,
-    zoom: 1,
+    history: restored?.history || [initialUrl],
+    historyIndex: restored?.historyIndex ?? 0,
+    zoom: restored?.zoom || 1,
     kernel: null,
     navigationSeq: 0,
     loading: false,
@@ -3570,49 +3737,58 @@ function createTab(initialUrl = 'fn://newtab') {
   document.getElementById('viewportContainer').appendChild(pane);
 
   switchTab(id);
-  navigateTab(id, initialUrl, true);
+  navigateTab(id, initialUrl, tab.historyIndex);
+  if (initialUrl === 'fn://newtab' && !state.ui.dialog && window.matchMedia?.('(pointer: fine)').matches) {
+    document.getElementById(`heroInput-${id}`)?.focus();
+  }
   return id;
 }
 
-const closedTabUrls = [];
+const closedTabs = [];
 
 function reopenLastClosedTab() {
-  const url = closedTabUrls.pop();
-  if (url) createTab(url);
+  if (!state.startup.authenticated) return;
+  const saved = closedTabs.pop();
+  if (saved) createTab(saved.url, saved);
 }
 
 function closeTab(id, e) {
   if (e) e.stopPropagation();
-  const idx = state.tabs.findIndex((t) => t.id === id);
-  if (idx === -1) return;
+  closeTabs((tab) => tab.id === id);
+}
 
-  const closing = state.tabs[idx];
-  clearTabSleepTimer(closing);
-  if (closing.url && closing.url !== 'fn://newtab') {
-    closedTabUrls.push(closing.url);
-    if (closedTabUrls.length > 20) closedTabUrls.shift();
+function closeTabs(shouldClose) {
+  const kept = [];
+  let nextIndex = -1;
+  for (const [index, tab] of state.tabs.entries()) {
+    if (!shouldClose(tab, index)) {
+      kept.push(tab);
+      continue;
+    }
+    if (state.activeTabId === tab.id) nextIndex = kept.length;
+    if (tab.url !== 'fn://newtab' || tab.history.length > 1) {
+      const { url, history, historyIndex, zoom } = tab;
+      closedTabs.push({ url, history: history.slice(), historyIndex, zoom });
+      if (closedTabs.length > 20) closedTabs.shift();
+    }
+    clearTabSleepTimer(tab);
+    tab.navigationSeq++;
+    const pane = document.getElementById(`pane-${tab.id}`);
+    disposeTabFrame(tab, pane);
+    pane?.remove();
   }
-  closing.navigationSeq = (closing.navigationSeq || 0) + 1;
-  const pane = document.getElementById(`pane-${id}`);
-  disposeTabFrame(closing, pane);
-  state.tabs.splice(idx, 1);
-  if (pane) pane.remove();
-
-  if (state.tabs.length === 0) {
-    createTab('fn://newtab');
-    return;
-  }
-  if (state.activeTabId === id) {
-    const nextTab = state.tabs[Math.min(idx, state.tabs.length - 1)];
-    switchTab(nextTab.id);
-  } else {
-    renderTabStrip();
-  }
+  if (kept.length === state.tabs.length) return;
+  state.tabs = kept;
+  if (!kept.length) createTab();
+  else if (nextIndex >= 0) switchTab(kept[Math.min(nextIndex, kept.length - 1)].id);
+  else renderTabStrip();
 }
 
 function switchTab(id) {
   const tab = state.tabs.find((item) => item.id === id);
   if (!tab) return;
+  const changed = state.activeTabId !== id;
+  if (changed && document.activeElement === document.getElementById('urlInput')) document.activeElement.blur();
   state.activeTabId = id;
   state.tabs.forEach((candidate) => {
     if (candidate.id === id) clearTabSleepTimer(candidate);
@@ -3630,11 +3806,17 @@ function switchTab(id) {
   updateEngineBadge();
 }
 
+function revealActiveTab() {
+  const strip = document.getElementById('tabStrip');
+  const active = strip.querySelector('.tab-item.active');
+  active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 function getActiveTab() {
   return state.tabs.find((t) => t.id === state.activeTabId);
 }
 
-async function navigateTab(id, rawInput, skipHistoryPush = false) {
+async function navigateTab(id, rawInput, historyIndex = null) {
   if (!state.startup.authenticated) return;
   const tab = state.tabs.find((t) => t.id === id);
   const pane = document.getElementById(`pane-${id}`);
@@ -3644,22 +3826,30 @@ async function navigateTab(id, rawInput, skipHistoryPush = false) {
   tab.sleepingUrl = null;
   const sequence = (tab.navigationSeq || 0) + 1;
   tab.navigationSeq = sequence;
-  tab.pendingNavigation = true;
+  let targetUrl = normalizeNavigationUrl(resolveUserInput(rawInput));
+  tab.pendingNavigation = { url: targetUrl, index: historyIndex, previousError: tab.pendingNavigation?.previousError ?? tab.loadError };
   tab.loadError = '';
-  clearTabFrameWatch(tab);
-  const targetUrl = resolveUserInput(rawInput);
-  tab.url = targetUrl;
-
-  if (!skipHistoryPush) {
-    tab.history = tab.history.slice(0, tab.historyIndex + 1);
-    tab.history.push(targetUrl);
-    tab.historyIndex = tab.history.length - 1;
+  if (targetUrl !== 'fn://newtab') {
+    showLoading(true, id, sequence);
+    if (id === state.activeTabId) syncToolbarWithActiveTab();
+    if (state.startup.navigationReady) {
+      await state.startup.navigationReady;
+      if (!isCurrentNavigation(tab, pane, sequence)) return;
+      targetUrl = normalizeNavigationUrl(resolveUserInput(rawInput));
+      tab.pendingNavigation.url = targetUrl;
+    }
   }
 
-  if (isIntranetUrl(targetUrl) && !state.privateNetworkProxy) {
+  const intranet = isIntranetUrl(targetUrl);
+  if (targetUrl !== 'fn://newtab' && (!intranet || state.privateNetworkProxy) &&
+      window.isSecureContext && state.engineMode === 'scramjet' && !state.sj.ready) {
+    await withTimeout(bootScramjet(), 4500, '内核仍在启动').catch(() => {});
+    if (!isCurrentNavigation(tab, pane, sequence)) return;
+  }
+  if (intranet && !state.privateNetworkProxy) {
     disposeTabFrame(tab, pane);
     tab.kernel = 'blocked';
-    tab.pendingNavigation = false;
+    acceptNavigation(tab);
     tab.loadError = '局域网访问已关闭，可在设置中开启后重试。';
     pane.innerHTML = '<div class="blocked-notice-card" role="status"><strong>局域网访问已关闭</strong><p>为保护 NAS 内部服务，Aurora 当前不会代理访问局域网地址。</p><p>如确认网络可信，可在“设置 → 安全与访问控制”中开启“允许访问内网”。</p></div>';
     showLoading(false, id, sequence);
@@ -3671,9 +3861,8 @@ async function navigateTab(id, rawInput, skipHistoryPush = false) {
 
   if (targetUrl === 'fn://newtab') {
     disposeTabFrame(tab, pane);
-    tab.title = '新标签页';
     tab.kernel = null;
-    tab.pendingNavigation = false;
+    acceptNavigation(tab);
     showLoading(false, id, sequence);
     renderNewTabPage(pane, id);
     applyZoom(tab);
@@ -3684,19 +3873,6 @@ async function navigateTab(id, rawInput, skipHistoryPush = false) {
   }
 
   try {
-    tab.title = new URL(targetUrl).hostname;
-  } catch {
-    tab.title = targetUrl;
-  }
-  renderTabStrip();
-  if (id === state.activeTabId) syncToolbarWithActiveTab();
-  showLoading(true, id, sequence);
-
-  try {
-    if (window.isSecureContext && state.engineMode === 'scramjet' && !state.sj.ready) {
-      await withTimeout(bootScramjet(), 4500, '内核仍在启动').catch(() => {});
-    }
-    if (!isCurrentNavigation(tab, pane, sequence)) return;
     if (canUseScramjet(targetUrl)) {
       try {
         navigateWithScramjet(tab, pane, targetUrl, sequence);
@@ -3709,21 +3885,50 @@ async function navigateTab(id, rawInput, skipHistoryPush = false) {
       await navigateWithLite(tab, pane, targetUrl, sequence);
     }
     if (!isCurrentNavigation(tab, pane, sequence)) return;
-    tab.pendingNavigation = false;
+    renderTabStrip();
     updateEngineBadge();
     if (id === state.activeTabId) syncToolbarWithActiveTab();
-    fetch('/api/history', {
-      method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ title: tab.title, url: targetUrl })
-    }).catch(() => {});
+    if (tab.url === targetUrl) recordVisit(tab);
   } catch (err) {
     if (!isCurrentNavigation(tab, pane, sequence)) return;
-    tab.pendingNavigation = false;
-    tab.loadError = '页面加载失败，请点击刷新重试';
+    acceptNavigation(tab);
+    showPageFailure(tab, pane, '页面加载失败');
     showLoading(false, id, sequence);
+    if (id === state.activeTabId) syncToolbarWithActiveTab();
+    updateEngineBadge();
     console.warn('[fn-browser] 导航失败:', err);
   }
+}
+
+function moveInHistory(offset) {
+  const tab = getActiveTab();
+  if (!tab) return;
+  const index = (tab.pendingNavigation?.index ?? tab.historyIndex) + offset;
+  if (tab.history[index]) return navigateTab(tab.id, tab.history[index], index);
+}
+
+function showPageFailure(tab, pane, message) {
+  disposeTabFrame(tab, pane);
+  tab.kernel = null;
+  tab.loadError = message;
+  pane.innerHTML = `<div class="blocked-notice-card" role="status"><strong>${escapeHtml(message)}</strong><p>${escapeHtml(tab.url)}</p></div>`;
+}
+
+function stopTabLoading(tab) {
+  if (!tab.loading) return;
+  tab.navigationSeq++;
+  const pane = document.getElementById(`pane-${tab.id}`);
+  const pending = tab.pendingNavigation;
+  tab.pendingNavigation = false;
+  if (pending && (tab.url === 'fn://newtab' || tab.kernel || pending.previousError)) {
+    tab.loadError = pending.previousError;
+    showNotice('已停止加载');
+  } else {
+    showPageFailure(tab, pane, '已停止加载');
+  }
+  showLoading(false, tab.id);
+  syncToolbarWithActiveTab();
+  updateEngineBadge();
 }
 
 function syncLoadingIndicator() {
@@ -3734,18 +3939,28 @@ function syncLoadingIndicator() {
     bar.style.width = '';
     bar.classList.toggle('active', Boolean(tab && tab.loading));
   }
+  const reload = document.getElementById('reloadBtn');
+  if (reload) {
+    reload.classList.toggle('loading', Boolean(tab?.loading));
+    reload.title = tab?.loading ? '停止加载' : '刷新 (Ctrl+R)';
+    reload.setAttribute('aria-label', reload.title);
+  }
   if (statusText && tab) {
-    statusText.textContent = tab.loadError || (tab.loading ? `正在加载 ${tab.url} …` :
+    statusText.textContent = tab.loadError || (tab.loading ? `正在加载 ${tab.pendingNavigation?.url || tab.url} …` :
       (tab.url === 'fn://newtab' ? '' : tab.url));
   }
+  const retry = document.getElementById('pageRetryBtn');
+  const canRetry = Boolean(tab?.loadError && tab.kernel !== 'blocked');
+  if (retry) retry.hidden = !canRetry;
   const sb = document.getElementById('statusBar');
+  if (sb) sb.classList.toggle('page-error', canRetry);
   if (sb) sb.classList.toggle('is-loading', Boolean(tab && (tab.loading || tab.loadError)));
 }
 
 function showLoading(active, tabId = state.activeTabId, sequence) {
   const tab = state.tabs.find((t) => t.id === tabId);
   if (!tab || (sequence !== undefined && tab.navigationSeq !== sequence)) return;
-  const nextLoading = Boolean(active) && tab.url !== 'fn://newtab';
+  const nextLoading = Boolean(active) && (tab.pendingNavigation?.url || tab.url) !== 'fn://newtab';
   if (tab.loading !== nextLoading) {
     tab.loading = nextLoading;
     renderTabStrip();
@@ -3857,6 +4072,7 @@ function createTabItem(tabId) {
 function renderTabStrip() {
   const strip = document.getElementById('tabStrip');
   const tokenChanged = renderedTabStripToken !== auroraToken;
+  let reveal = false;
   const existingItems = new Map(
     Array.from(strip.querySelectorAll('.tab-item'), (item) => [item.dataset.tabId, item])
   );
@@ -3868,6 +4084,7 @@ function renderTabStrip() {
 
     const previous = el.__auroraTabState;
     const { url, title, loading, sleeping } = tab;
+    if (active && (!previous?.active || previous.url !== url || previous.title !== title)) reveal = true;
     if (!tokenChanged && previous && previous.url === url && previous.title === title && previous.loading === loading &&
         previous.sleeping === sleeping && previous.active === active) {
       return el;
@@ -3891,6 +4108,7 @@ function renderTabStrip() {
     if (current !== item) strip.insertBefore(item, current);
   });
   renderedTabStripToken = auroraToken;
+  if (reveal) revealActiveTab();
 }
 
 function reorderTab(dragId, targetId, after) {
@@ -3913,14 +4131,18 @@ function syncToolbarWithActiveTab() {
   if (!tab) return;
   const input = document.getElementById('urlInput');
   if (document.activeElement !== input) {
-    input.value = tab.url === 'fn://newtab' ? '' : tab.url;
+    const url = tab.pendingNavigation?.url || tab.url;
+    input.value = url === 'fn://newtab' ? '' : url;
   }
 
-  document.getElementById('backBtn').disabled = tab.historyIndex <= 0;
-  document.getElementById('forwardBtn').disabled = tab.historyIndex >= tab.history.length - 1;
+  const index = tab.pendingNavigation?.index ?? tab.historyIndex;
+  document.getElementById('backBtn').disabled = index <= 0;
+  document.getElementById('forwardBtn').disabled = index >= tab.history.length - 1;
 
-  const isStarred = state.bookmarks.some((b) => b.url === tab.url);
   const starBtn = document.getElementById('starBtn');
+  starBtn.disabled = Boolean(tab.pendingNavigation) || tab.url === 'fn://newtab';
+  const isStarred = !starBtn.disabled && Boolean(findBookmarkForUrl(tab.url));
+  starBtn.title = isStarred ? '取消收藏' : '收藏当前页面';
   starBtn.textContent = isStarred ? '★' : '☆';
   starBtn.classList.toggle('starred', isStarred);
 
@@ -3947,7 +4169,7 @@ function syncToolbarWithActiveTab() {
 function renderBookmarkBar() {
   const bar = document.getElementById('bookmarkBar');
   bar.innerHTML = '';
-  bar.classList.toggle('hidden', !state.ui.showBookmarksBar);
+  bar.classList.toggle('hidden', !state.settings.showBookmarksBar);
   state.bookmarks.forEach((bm) => {
     const chip = document.createElement('div');
     chip.className = 'bm-chip';
@@ -3960,19 +4182,11 @@ function renderBookmarkBar() {
     bar.appendChild(chip);
   });
   const check = document.getElementById('bmbarCheck');
-  if (check) check.style.visibility = state.ui.showBookmarksBar ? 'visible' : 'hidden';
+  if (check) check.style.visibility = state.settings.showBookmarksBar ? 'visible' : 'hidden';
 }
 
-async function setBookmarksBarVisible(visible) {
-  state.ui.showBookmarksBar = visible;
-  renderBookmarkBar();
-  try {
-    await fetch('/api/settings', {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ showBookmarksBar: visible })
-    });
-  } catch {}
+function setBookmarksBarVisible(visible) {
+  return setPreference('showBookmarksBar', visible);
 }
 
 function getHeroEngineMeta(key) {
@@ -4082,7 +4296,7 @@ function renderNewTabPage(pane, tabId) {
       <div class="section-box">
         <div class="section-title">
           <span>${escapeHtml(cat)}</span>
-          <span class="add-bm-link" data-add-bm="1">+ 添加快捷方式</span>
+          <button type="button" class="add-bm-link" data-add-bm="1">+ 添加快捷方式</button>
         </div>
         <div class="cards-grid">${cards}</div>
       </div>`;
@@ -4093,7 +4307,7 @@ function renderNewTabPage(pane, tabId) {
       <div class="section-box">
         <div class="section-title">
           <span>快捷导航</span>
-          <span class="add-bm-link" data-add-bm="1">+ 添加快捷方式</span>
+          <button type="button" class="add-bm-link" data-add-bm="1">+ 添加快捷方式</button>
         </div>
       </div>`;
   }
@@ -4141,17 +4355,17 @@ function renderNewTabPage(pane, tabId) {
     document.querySelectorAll('.hero-engine-menu.open').forEach((m) => m.classList.remove('open'));
     heroEngineMenu.classList.toggle('open', opening);
     heroEngineBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) heroEngineMenu.scrollIntoView({ block: 'nearest' });
   };
 
-  heroEngineBtn.onkeydown = (e) => {
-    if (e.key === 'Escape') closeHeroEngineMenu();
+  const dismissHeroEngineMenu = (e) => {
+    if (isComposingKey(e) || e.key !== 'Escape' || !heroEngineMenu.classList.contains('open')) return;
+    e.preventDefault();
+    closeHeroEngineMenu();
+    if (heroEngineMenu.contains(e.target)) heroEngineBtn.focus();
   };
-  heroEngineMenu.onkeydown = (e) => {
-    if (e.key === 'Escape') {
-      closeHeroEngineMenu();
-      heroEngineBtn.focus();
-    }
-  };
+  heroEngineBtn.onkeydown = dismissHeroEngineMenu;
+  heroEngineMenu.onkeydown = dismissHeroEngineMenu;
 
   heroEngineMenu.querySelectorAll('.hero-engine-opt').forEach((opt) => {
     opt.onclick = async (e) => {
@@ -4162,19 +4376,10 @@ function renderNewTabPage(pane, tabId) {
         heroInput.focus();
         return;
       }
-      state.settings.searchEngine = nextEngine;
-      const menuSe = document.getElementById('menuSearchEngine');
-      if (menuSe) menuSe.value = nextEngine;
-      refreshNewTabPages();
+      const saving = setPreference('searchEngine', nextEngine);
       const nextInput = document.getElementById(`heroInput-${tabId}`);
       if (nextInput) nextInput.focus();
-      try {
-        await fetch('/api/settings', {
-          method: 'PUT',
-          headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ searchEngine: nextEngine })
-        });
-      } catch {}
+      await saving;
     };
   });
 
@@ -4183,8 +4388,9 @@ function renderNewTabPage(pane, tabId) {
   };
   heroGo.onclick = triggerSearch;
   heroInput.onkeydown = (e) => {
+    if (isComposingKey(e)) return;
     if (e.key === 'Enter') triggerSearch();
-    else if (e.key === 'Escape') closeHeroEngineMenu();
+    else dismissHeroEngineMenu(e);
   };
 
   pane.querySelectorAll('.site-card').forEach((card) => {
@@ -4192,12 +4398,9 @@ function renderNewTabPage(pane, tabId) {
   });
 
   pane.querySelectorAll('.site-del').forEach((btn) => {
-    btn.onclick = async (e) => {
+    btn.onclick = (e) => {
       e.stopPropagation();
-      const bmId = btn.getAttribute('data-id');
-      await fetch(`/api/bookmarks/${encodeURIComponent(bmId)}`, { method: 'DELETE', headers: authHeaders() });
-      await loadBookmarks();
-      renderNewTabPage(pane, tabId);
+      return deleteBookmark(btn.getAttribute('data-id'));
     };
   });
 
@@ -4221,13 +4424,24 @@ function safeBookmarkColor(color) {
 // ---------------------------------------------------------------------------
 // 书签与历史交互
 // ---------------------------------------------------------------------------
+function findBookmarkForUrl(url) {
+  const target = normalizeNavigationUrl(url);
+  return state.bookmarks.find((item) => normalizeNavigationUrl(item.url) === target);
+}
+
 async function loadBookmarks() {
   if (!state.startup.authenticated) return;
+  const request = ++state.bookmarkRequest;
   const bookmarks = await fetchJson('/api/bookmarks', { headers: authHeaders() });
+  if (request !== state.bookmarkRequest) return;
   if (!Array.isArray(bookmarks) || !bookmarks.every((b) => b && typeof b.url === 'string' && typeof b.title === 'string')) {
     throw new Error('书签数据无效');
   }
   state.bookmarks = bookmarks;
+  renderBookmarkViews();
+}
+
+function renderBookmarkViews() {
   renderBookmarkBar();
   syncToolbarWithActiveTab();
   refreshNewTabPages();
@@ -4236,60 +4450,133 @@ async function loadBookmarks() {
   }
 }
 
+async function refreshAfterBookmarkChange() {
+  try {
+    await loadBookmarks();
+  } catch {
+    // 写入已确认，刷新失败时仍显示本次变更，避免用户重复提交。
+    renderBookmarkViews();
+    showNotice('书签变更已保存，列表刷新失败。');
+  }
+}
+
+async function deleteBookmark(id) {
+  if (!id || state.deletingBookmarks.has(id)) return;
+  state.deletingBookmarks.add(id);
+  try {
+    await fetchJson(`/api/bookmarks/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders() });
+    state.bookmarks = state.bookmarks.filter((item) => item.id !== id);
+    await refreshAfterBookmarkChange();
+  } catch {
+    showNotice('删除书签失败，请重试。');
+  } finally {
+    state.deletingBookmarks.delete(id);
+  }
+}
+
 async function refreshHistoryCache(reportFailure = false) {
   if (!state.startup.authenticated) return state.historyCache;
+  const request = ++state.historyRequest;
   try {
     const history = await fetchJson('/api/history', { headers: authHeaders() });
-    if (!Array.isArray(history)) throw new Error('历史记录无效');
+    if (request !== state.historyRequest) return state.historyCache;
+    if (!Array.isArray(history) || !history.every((item) => item && typeof item.url === 'string' && typeof item.title === 'string')) {
+      throw new Error('历史记录无效');
+    }
     state.historyCache = history;
   } catch (err) {
-    if (reportFailure) throw err;
+    if (reportFailure && request === state.historyRequest) throw err;
+  } finally {
+    if (request === state.historyRequest && state.ui.sidebarOpen && state.ui.sidebarPanel === 'history') {
+      renderHistoryRows();
+    }
   }
   return state.historyCache;
 }
 
+async function removeHistoryEntry(url) {
+  const key = normalizeNavigationUrl(url);
+  if (!url || state.clearingHistory || state.deletingHistory.has(key)) return false;
+  state.deletingHistory.add(key);
+  try {
+    await fetchJson('/api/history/entry', {
+      method: 'DELETE',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ url })
+    });
+    state.historyRequest++;
+    state.historyCache = state.historyCache.filter((item) => normalizeNavigationUrl(item.url) !== key);
+    if (state.ui.sidebarOpen && state.ui.sidebarPanel === 'history') renderHistoryRows();
+    refreshOmniAfterDeletion();
+    return true;
+  } catch {
+    showNotice('删除历史记录失败，请重试。');
+    return false;
+  } finally {
+    state.deletingHistory.delete(key);
+  }
+}
+
 function openBookmarkModal(prefillTitle = '', prefillUrl = '') {
+  state.bookmarkForm++;
+  document.getElementById('bookmarkError').textContent = '';
+  document.getElementById('saveBmBtn').disabled = false;
   document.getElementById('bmTitleInput').value = prefillTitle;
   document.getElementById('bmUrlInput').value = prefillUrl;
   if (typeof syncCustomSelects === 'function') syncCustomSelects();
-  document.getElementById('bookmarkModal').classList.add('open');
+  showDialog('bookmarkModal');
 }
 
-document.getElementById('closeBmModal').onclick = () => {
-  if (typeof closeAuroraSelectMenu === 'function') closeAuroraSelectMenu();
-  document.getElementById('bookmarkModal').classList.remove('open');
-};
+document.getElementById('closeBmModal').onclick = () => hideDialog('bookmarkModal');
 
-document.getElementById('saveBmBtn').onclick = async () => {
+async function saveBookmark() {
+  const save = document.getElementById('saveBmBtn');
+  if (save.disabled) return;
+  const error = document.getElementById('bookmarkError');
   const title = document.getElementById('bmTitleInput').value.trim();
   const rawUrl = document.getElementById('bmUrlInput').value.trim();
   const category = document.getElementById('bmCatInput').value;
-  if (!rawUrl) return;
+  if (!rawUrl) {
+    error.textContent = '请输入网址。';
+    document.getElementById('bmUrlInput').focus();
+    return;
+  }
   const url = resolveUserInput(rawUrl);
 
   const colors = ['#165DFF', '#00B42A', '#FF7D00', '#722ED1', '#0FC6C2', '#F53F3F'];
   const color = colors[Math.floor(Math.random() * colors.length)];
 
-  await fetch('/api/bookmarks', {
-    method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ title: title || url, url, category, color })
-  });
-  document.getElementById('bookmarkModal').classList.remove('open');
-  await loadBookmarks();
-  const tab = getActiveTab();
-  if (tab && tab.url === 'fn://newtab') {
-    renderNewTabPage(document.getElementById(`pane-${tab.id}`), tab.id);
+  const form = state.bookmarkForm;
+  const stillOpen = () => form === state.bookmarkForm && document.getElementById('bookmarkModal').classList.contains('open');
+  save.disabled = true;
+  error.textContent = '';
+  let item;
+  try {
+    item = await fetchJson('/api/bookmarks', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ title: title || url, url, category, color })
+    });
+  } catch {
+    if (stillOpen()) error.textContent = '保存书签失败，请检查连接后重试。';
+    else showNotice('保存书签失败，请重试。');
+    return;
+  } finally {
+    if (form === state.bookmarkForm) save.disabled = false;
   }
-};
+  if (stillOpen()) hideDialog('bookmarkModal');
+  if (item?.id && !state.bookmarks.some((bookmark) => bookmark.id === item.id)) state.bookmarks.push(item);
+  await refreshAfterBookmarkChange();
+}
+
+document.getElementById('saveBmBtn').onclick = saveBookmark;
 
 document.getElementById('starBtn').onclick = async () => {
   const tab = getActiveTab();
-  if (!tab || tab.url === 'fn://newtab') return;
-  const existing = state.bookmarks.find((b) => b.url === tab.url);
+  if (!tab || tab.pendingNavigation || tab.url === 'fn://newtab') return;
+  const existing = findBookmarkForUrl(tab.url);
   if (existing) {
-    await fetch(`/api/bookmarks/${encodeURIComponent(existing.id)}`, { method: 'DELETE', headers: authHeaders() });
-    await loadBookmarks();
+    await deleteBookmark(existing.id);
   } else {
     openBookmarkModal(tab.title, tab.url);
   }
@@ -4303,6 +4590,7 @@ function openSidebar(panel = 'history') {
   state.ui.sidebarPanel = panel;
   document.getElementById('sidebar').classList.add('open');
   document.getElementById('sidebarBtn').classList.add('on');
+  document.getElementById('sidebarBtn').setAttribute('aria-expanded', 'true');
   renderSidebarPanel();
 }
 
@@ -4310,6 +4598,7 @@ function closeSidebar() {
   state.ui.sidebarOpen = false;
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebarBtn').classList.remove('on');
+  document.getElementById('sidebarBtn').setAttribute('aria-expanded', 'false');
 }
 
 function toggleSidebar(panel = 'history') {
@@ -4327,7 +4616,65 @@ document.querySelectorAll('.side-tab').forEach((btn) => {
   };
 });
 document.getElementById('sideCloseBtn').onclick = () => closeSidebar();
-document.getElementById('sidebarBtn').onclick = () => toggleSidebar('history');
+document.getElementById('sidebarBtn').onclick = () => toggleSidebar(state.ui.sidebarPanel);
+
+async function clearHistory() {
+  if (state.clearingHistory || !window.confirm('确定清空所有浏览记录吗？')) return;
+  state.clearingHistory = true;
+  const button = document.getElementById('sideClearHistory');
+  button.disabled = true;
+  try {
+    await fetchJson('/api/history', { method: 'DELETE', headers: authHeaders() });
+    state.historyRequest++;
+    state.historyCache = [];
+    if (state.ui.sidebarOpen && state.ui.sidebarPanel === 'history') renderHistoryRows();
+    refreshOmniAfterDeletion();
+  } catch {
+    showNotice('清空浏览记录失败，请重试。');
+  } finally {
+    state.clearingHistory = false;
+    button.disabled = false;
+  }
+}
+
+function bindSidebarRows(body) {
+  body.querySelectorAll('.side-row').forEach((row) => {
+    const url = row.getAttribute('data-url');
+    row.onclick = () => {
+      const tab = getActiveTab();
+      if (tab) navigateTab(tab.id, url);
+      if (window.innerWidth <= 760) closeSidebar();
+    };
+    const remove = row.querySelector('.side-del');
+    remove.onclick = (e) => {
+      e.stopPropagation();
+      const id = remove.getAttribute('data-id');
+      return id ? deleteBookmark(id) : removeHistoryEntry(url);
+    };
+  });
+}
+
+function renderHistoryRows() {
+  const body = document.getElementById('sidebarBody');
+  const list = state.historyCache;
+  if (!list.length) {
+    body.innerHTML = '<div class="side-empty">暂无浏览记录</div>';
+    return;
+  }
+  body.innerHTML = `
+    <div class="side-actions"><button class="btn" id="sideClearHistory">清空记录</button></div>
+    ${list.map((h) => `
+      <div class="side-row" data-url="${escapeHtml(h.url)}">
+        <div class="side-main">
+          <div class="side-title">${escapeHtml(h.title)}</div>
+          <div class="side-sub">${escapeHtml(h.url)}</div>
+        </div>
+        <span class="side-time">${escapeHtml(new Date(h.visitedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
+        <button class="side-del" type="button" title="删除此条历史记录" aria-label="删除此条历史记录">×</button>
+      </div>`).join('')}`;
+  bindSidebarRows(body);
+  document.getElementById('sideClearHistory').onclick = clearHistory;
+}
 
 async function renderSidebarPanel() {
   const panel = state.ui.sidebarPanel;
@@ -4339,41 +4686,7 @@ async function renderSidebarPanel() {
 
   if (panel === 'history') {
     body.innerHTML = '<div class="side-empty">加载中…</div>';
-    const list = await refreshHistoryCache();
-    if (state.ui.sidebarPanel !== 'history' || !state.ui.sidebarOpen) return;
-    if (!list.length) {
-      body.innerHTML = '<div class="side-empty">暂无浏览记录</div>';
-      return;
-    }
-    body.innerHTML = `
-      <div class="side-actions"><button class="btn" id="sideClearHistory">清空记录</button></div>
-      ${list
-        .map(
-          (h) => `
-        <div class="side-row" data-url="${escapeHtml(h.url)}">
-          <div class="side-main">
-            <div class="side-title">${escapeHtml(h.title)}</div>
-            <div class="side-sub">${escapeHtml(h.url)}</div>
-          </div>
-          <span class="side-time">${escapeHtml(new Date(h.visitedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
-        </div>`
-        )
-        .join('')}`;
-    body.querySelectorAll('.side-row').forEach((row) => {
-      row.onclick = () => {
-        const tab = getActiveTab();
-        if (tab) navigateTab(tab.id, row.getAttribute('data-url'));
-        if (window.innerWidth <= 760) closeSidebar();
-      };
-    });
-    const clearBtn = document.getElementById('sideClearHistory');
-    if (clearBtn) {
-      clearBtn.onclick = async () => {
-        await fetch('/api/history', { method: 'DELETE', headers: authHeaders() });
-        state.historyCache = [];
-        renderSidebarPanel();
-      };
-    }
+    await refreshHistoryCache();
     return;
   }
 
@@ -4395,23 +4708,7 @@ async function renderSidebarPanel() {
       </div>`
       )
       .join('');
-    body.querySelectorAll('.side-row').forEach((row) => {
-      row.onclick = () => {
-        const tab = getActiveTab();
-        if (tab) navigateTab(tab.id, row.getAttribute('data-url'));
-        if (window.innerWidth <= 760) closeSidebar();
-      };
-    });
-    body.querySelectorAll('.side-del').forEach((btn) => {
-      btn.onclick = async (e) => {
-        e.stopPropagation();
-        await fetch(`/api/bookmarks/${encodeURIComponent(btn.getAttribute('data-id'))}`, {
-          method: 'DELETE',
-          headers: authHeaders()
-        });
-        await loadBookmarks();
-      };
-    });
+    bindSidebarRows(body);
     return;
   }
 
@@ -4420,42 +4717,78 @@ async function renderSidebarPanel() {
 // ---------------------------------------------------------------------------
 // 地址栏下拉：历史补全 + 书签匹配 + 搜索（全部来自真实数据）
 // ---------------------------------------------------------------------------
-const omni = { items: [], selected: -1, open: false };
+const omni = { query: '', inline: null, items: [], selected: -1, open: false };
 
 function buildOmniItems(raw) {
   const text = raw.trim();
   const items = [];
-  if (!text) {
-    // 空输入时展示最近历史
-    state.historyCache.slice(0, 6).forEach((h) => {
-      items.push({ kind: '历史', title: h.title, sub: h.url, target: h.url });
-    });
-    return items;
-  }
   const lower = text.toLowerCase();
-  const resolved = resolveUserInput(text);
-  if (/^https?:\/\//i.test(resolved) && !resolved.includes('search?q=') && !resolved.includes('/s?wd=') && !resolved.includes('duckduckgo.com/?q=')) {
-    items.push({ kind: '打开', title: resolved, sub: '', target: text });
+  const seen = new Set();
+  const search = resolveSearch(text);
+  if (text) {
+    const resolved = resolveUserInput(text);
+    seen.add(normalizeNavigationUrl(search.url));
+    if (/^https?:\/\//i.test(resolved) && resolved !== search.url) {
+      items.push({ kind: '打开', title: resolved, sub: '', target: resolved });
+      seen.add(normalizeNavigationUrl(resolved));
+    }
   }
-  state.historyCache
-    .filter((h) => h.title.toLowerCase().includes(lower) || h.url.toLowerCase().includes(lower))
-    .slice(0, 5)
-    .forEach((h) => items.push({ kind: '历史', title: h.title, sub: h.url, target: h.url }));
-  state.bookmarks
-    .filter((b) => b.title.toLowerCase().includes(lower) || b.url.toLowerCase().includes(lower))
-    .slice(0, 3)
-    .forEach((b) => items.push({ kind: '书签', title: b.title, sub: b.url, target: b.url }));
-  const engine = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.bing;
-  items.push({ kind: '搜索', title: `用${engine.name}搜索 “${text}”`, sub: '', target: text });
+  function addMatches(entries, kind, limit) {
+    let count = 0;
+    for (const { title, url } of entries) {
+      if (lower && !title.toLowerCase().includes(lower) && !url.toLowerCase().includes(lower)) continue;
+      const key = normalizeNavigationUrl(url);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({ kind, title, sub: url, target: url });
+      if (++count === limit) break;
+    }
+  }
+  addMatches(state.historyCache, '历史', text ? 5 : 6);
+  if (text) {
+    addMatches(state.bookmarks, '书签', 3);
+    items.push({ kind: '搜索', title: `用${search.name}搜索 “${text}”`, sub: '', target: search.url });
+  }
   return items;
+}
+
+function highlightOmniSelection() {
+  const rows = document.getElementById('omniDropdown').querySelectorAll('.omni-row');
+  const input = document.getElementById('urlInput');
+  rows.forEach((row, index) => {
+    row.classList.toggle('selected', index === omni.selected);
+    row.setAttribute('aria-selected', String(index === omni.selected));
+  });
+  const selected = rows[omni.selected];
+  if (selected) {
+    input.setAttribute('aria-activedescendant', selected.id);
+    selected.scrollIntoView({ block: 'nearest' });
+  } else {
+    input.removeAttribute('aria-activedescendant');
+  }
+}
+
+function refreshOmniAfterDeletion() {
+  if (!omni.open || omniComposing) return;
+  const selected = omni.items[omni.selected];
+  omni.items = buildOmniItems(omni.query);
+  omni.selected = selected ? omni.items.findIndex((item) => item.kind === selected.kind && item.target === selected.target) : -1;
+  if ((selected && omni.selected < 0) || (omni.inline && findInlineSuggestion(omni.query)?.target !== omni.inline.target)) {
+    omni.inline = null;
+    if (omni.selected < 0) urlInputEl.value = omni.query;
+  }
+  renderOmniDropdown();
 }
 
 function renderOmniDropdown() {
   const dd = document.getElementById('omniDropdown');
   const omniboxEl = document.getElementById('omnibox');
   if (!dd || !omniboxEl) return;
+  const input = document.getElementById('urlInput');
+  input.setAttribute('aria-expanded', String(omni.open && omni.items.length > 0));
   if (!omni.open || !omni.items.length) {
     dd.classList.remove('open');
+    input.removeAttribute('aria-activedescendant');
     return;
   }
   const rect = omniboxEl.getBoundingClientRect();
@@ -4482,49 +4815,45 @@ function renderOmniDropdown() {
   dd.innerHTML = omni.items
     .map(
       (it, i) => `
-    <div class="omni-row ${i === omni.selected ? 'selected' : ''}" data-idx="${i}">
+    <div class="omni-row" id="omni-option-${i}" role="option">
       <span class="omni-kind">${escapeHtml(it.kind)}</span>
       <span class="omni-main">${escapeHtml(it.title)}</span>
       ${it.sub ? `<span class="omni-sub">${escapeHtml(it.sub)}</span>` : ''}
+      ${it.kind === '历史' ? '<button class="omni-delete" type="button" tabindex="-1" title="删除此条历史记录 (Shift+Delete)" aria-label="删除此条历史记录">×</button>' : ''}
     </div>`
     )
     .join('');
-  dd.querySelectorAll('.omni-row').forEach((row) => {
-    row.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      activateOmniItem(parseInt(row.getAttribute('data-idx'), 10));
-    });
-    row.addEventListener('mousemove', () => {
-      if (omni.selected !== parseInt(row.getAttribute('data-idx'), 10)) {
-        omni.selected = parseInt(row.getAttribute('data-idx'), 10);
-        renderOmniDropdown();
-      }
+  dd.querySelectorAll('.omni-row').forEach((row, index) => {
+    row.addEventListener('mousedown', (e) => e.preventDefault());
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('.omni-delete')) removeHistoryEntry(omni.items[index].target);
+      else submitOmniTarget(omni.items[index].target);
     });
   });
   dd.classList.add('open');
+  highlightOmniSelection();
 }
 
-function openOmniDropdown() {
-  const input = document.getElementById('urlInput');
-  omni.items = buildOmniItems(input.value);
+function openOmniDropdown(query = urlInputEl.value) {
+  omni.query = query;
+  omni.items = buildOmniItems(query);
   omni.selected = -1;
   omni.open = true;
   renderOmniDropdown();
+  document.getElementById('omniDropdown').scrollTop = 0;
 }
 
 function closeOmniDropdown() {
   omni.open = false;
   omni.selected = -1;
+  omni.inline = null;
   renderOmniDropdown();
 }
 
-function activateOmniItem(idx) {
-  const item = omni.items[idx];
-  if (!item) return;
+function submitOmniTarget(target) {
   const tab = getActiveTab();
-  closeOmniDropdown();
-  if (tab) navigateTab(tab.id, item.target);
-  document.getElementById('urlInput').blur();
+  urlInputEl.blur();
+  if (tab) navigateTab(tab.id, target);
 }
 
 // ---------------------------------------------------------------------------
@@ -4658,10 +4987,12 @@ document.getElementById('findNextBtn').onclick = () => runFind(1);
 document.getElementById('findPrevBtn').onclick = () => runFind(-1);
 document.getElementById('findCloseBtn').onclick = () => closeFindBar();
 document.getElementById('findInput').addEventListener('keydown', (e) => {
+  if (isComposingKey(e)) return;
   if (e.key === 'Enter') {
     e.preventDefault();
     runFind(e.shiftKey ? -1 : 1);
   } else if (e.key === 'Escape') {
+    e.preventDefault();
     closeFindBar();
   }
 });
@@ -4687,12 +5018,11 @@ function toggleMenu(force) {
     updateMenuEngineInfo();
     updateHttpsSection();
     const check = document.getElementById('bmbarCheck');
-    if (check) check.style.visibility = state.ui.showBookmarksBar ? 'visible' : 'hidden';
-    const menuSe = document.getElementById('menuSearchEngine');
-    if (menuSe) menuSe.value = state.settings.searchEngine || 'bing';
+    if (check) check.style.visibility = state.settings.showBookmarksBar ? 'visible' : 'hidden';
     updateAuthPassStatus();
   }
   menu.classList.toggle('open', open);
+  document.getElementById('menuBtn').setAttribute('aria-expanded', String(open));
 }
 
 // HTTPS 全功能区：地址取当前主机名 + 服务端报告的 HTTPS 端口
@@ -4731,67 +5061,176 @@ function updateHttpsSection() {
   }
 }
 
-async function saveCertNames() {
-  const input = document.getElementById('certNamesInput');
-  const btn = document.getElementById('saveCertNamesBtn');
-  const value = input ? input.value.trim() : '';
-  state.settings.certNames = value;
+// PUT 返回完整设置。只确认本次写入的字段，避免覆盖其他正在编辑的选项。
+async function writeSetting(key, value) {
+  const data = await fetchJson('/api/settings', {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ [key]: value })
+  });
+  const field = key === 'authPassword' ? 'hasAuthPassword' : key;
+  const expected = key === 'authPassword' ? Boolean(value) : value;
+  if (data?.[field] !== expected) throw new Error('设置保存结果无效');
+  state.settingsRevision[field] = (state.settingsRevision[field] || 0) + 1;
+  return data;
+}
+
+function syncPreferenceControls() {
+  const engine = document.getElementById('menuSearchEngine');
+  const theme = document.getElementById('settingsThemeSelect');
+  const sleep = document.getElementById('tabSleepMinutesSelect');
+  if (engine) engine.value = state.settings.searchEngine || 'bing';
+  if (theme) theme.value = state.settings.theme || 'system';
+  if (sleep) sleep.value = String(Number(state.settings.autoSleepMinutes) || 0);
+  if (typeof syncCustomSelects === 'function') syncCustomSelects();
+}
+
+function applyPreference(key, value) {
+  state.settings[key] = value;
+  if (key === 'showBookmarksBar') return renderBookmarkBar();
+  if (key === 'theme') applyTheme(value);
+  if (key === 'searchEngine') refreshNewTabPages();
+  if (key === 'autoSleepMinutes') refreshBackgroundTabSleepTimers();
+  syncPreferenceControls();
+}
+
+// 同一选项串行写入。等待时可以继续操作，只需再保存用户最后选中的值。
+function setPreference(key, value) {
+  const previous = state.settings[key];
+  const pending = state.preferenceWrites.get(key);
+  if (value === previous) return pending?.promise;
+  applyPreference(key, value);
+  if (pending) return pending.promise;
+  const write = { confirmed: previous };
+  state.preferenceWrites.set(key, write);
+  write.promise = savePreference(key, write);
+  return write.promise;
+}
+
+async function savePreference(key, write) {
+  const status = key === 'autoSleepMinutes' && document.getElementById('tabSleepStatus');
+  if (status) status.textContent = '正在保存…';
   try {
-    const resp = await fetch('/api/settings', {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ certNames: value })
-    });
-    if (btn) {
-      btn.textContent = resp.ok ? '已保存 ✓' : '保存失败';
-      setTimeout(() => { btn.textContent = '保存'; }, 2000);
+    while (true) {
+      const value = state.settings[key];
+      try {
+        await writeSetting(key, value);
+        write.confirmed = value;
+      } catch {
+        if (value !== state.settings[key]) continue;
+        applyPreference(key, write.confirmed);
+        const message = '保存失败，已恢复上一次设置。';
+        if (status) status.textContent = message;
+        showNotice(message);
+        return;
+      }
+      if (value === state.settings[key]) break;
     }
-  } catch (e) {
-    if (btn) {
-      btn.textContent = '保存失败';
-      setTimeout(() => { btn.textContent = '保存'; }, 2000);
-    }
+    if (status) status.textContent = write.confirmed
+      ? `后台标签页将在 ${write.confirmed} 分钟空闲后休眠。`
+      : '自动休眠已关闭，可点击标签上的按钮或使用右键菜单手动休眠。';
+  } finally {
+    state.preferenceWrites.delete(key);
   }
 }
 
-const menuSearchEngineEl = document.getElementById('menuSearchEngine');
-if (menuSearchEngineEl) {
-  menuSearchEngineEl.addEventListener('change', async (e) => {
-    state.settings.searchEngine = e.target.value;
-    refreshNewTabPages();
-    try {
-      await fetch('/api/settings', {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ searchEngine: e.target.value })
-      });
-    } catch {}
-  });
+async function saveCertNames() {
+  const input = document.getElementById('certNamesInput');
+  const btn = document.getElementById('saveCertNamesBtn');
+  if (!input || btn.disabled) return;
+  const value = input.value.trim();
+  btn.disabled = true;
+  btn.textContent = '保存中…';
+  try {
+    await writeSetting('certNames', value);
+    state.settings.certNames = value;
+    showNotice('证书域名已保存，重启应用后生效。');
+  } catch {
+    showNotice('证书域名保存失败，请重试。');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存';
+  }
 }
 
+document.getElementById('menuSearchEngine').addEventListener('change', (e) => setPreference('searchEngine', e.target.value));
+
+function showDialog(id) {
+  const dialog = document.getElementById(id);
+  const current = state.ui.dialog;
+  if (current === dialog || current?.id === 'authLockModal') return;
+  if (current) hideDialog(current.id);
+  const opener = document.activeElement;
+  state.ui.dialogOpener = opener?.closest('#menuPopup') ? document.getElementById('menuBtn') : opener;
+  state.ui.dialog = dialog;
+  dialog.classList.add('open');
+  dialog.querySelector('input:enabled, button:enabled')?.focus();
+}
+
+function hideDialog(id) {
+  const { dialog, dialogOpener } = state.ui;
+  if (dialog?.id !== id) return;
+  closeAuroraSelectMenu();
+  if (id === 'diagModal') {
+    state.diagnosticAbort?.abort();
+    state.diagnosticAbort = null;
+  }
+  dialog.classList.remove('open');
+  state.ui.dialog = null;
+  state.ui.dialogOpener = null;
+  if (dialogOpener?.isConnected) dialogOpener.focus({ preventScroll: true });
+}
+
+function handleDialogKey(e) {
+  const dialog = state.ui.dialog;
+  if (activeSelectTrigger && (e.key === 'Escape' || e.key === 'Tab')) {
+    const trigger = activeSelectTrigger;
+    closeAuroraSelectMenu();
+    trigger.focus();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      return;
+    }
+  }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (dialog.id !== 'authLockModal') hideDialog(dialog.id);
+  } else if (e.key === 'Tab') {
+    const controls = Array.from(dialog.querySelectorAll('input:enabled, button:enabled, a[href]'))
+      .filter((el) => el.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (!dialog.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first)?.focus();
+    }
+  } else if (e.key === 'Enter' && dialog.id === 'bookmarkModal' && e.target.tagName === 'INPUT') {
+    e.preventDefault();
+    saveBookmark();
+  }
+}
+
+document.querySelectorAll('[role="dialog"]').forEach((dialog) => {
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog && dialog.id !== 'authLockModal' && !activeSelectTrigger) hideDialog(dialog.id);
+  });
+});
+
 function openSettingsModal() {
-  const modal = document.getElementById('settingsModal');
-  if (!modal) return;
-  const menuSe = document.getElementById('menuSearchEngine');
-  if (menuSe) menuSe.value = state.settings.searchEngine || 'bing';
-  const themeSel = document.getElementById('settingsThemeSelect');
-  if (themeSel) themeSel.value = state.settings.theme || 'system';
-  const sleepSel = document.getElementById('tabSleepMinutesSelect');
-  if (sleepSel) sleepSel.value = String(Number(state.settings.autoSleepMinutes) || 0);
-  syncCustomSelects();
+  syncPreferenceControls();
   updatePrivateNetworkProxyControl();
   updateAuthPassStatus();
   updateHttpsSection();
-  modal.classList.add('open');
+  showDialog('settingsModal');
 }
 
 function updatePrivateNetworkProxyControl() {
   const button = document.getElementById('privateNetworkProxyToggle');
   const status = document.getElementById('privateNetworkProxyStatus');
   if (button) {
-    button.textContent = state.privateNetworkProxy ? '已开启' : '已关闭';
+    button.textContent = state.savingPrivateNetwork ? '正在应用…' : state.privateNetworkProxy ? '已开启' : '已关闭';
     button.setAttribute('aria-checked', String(state.privateNetworkProxy));
-    button.disabled = Boolean(state.privateNetworkProxyLocked);
+    button.disabled = state.savingPrivateNetwork || state.privateNetworkProxyLocked;
   }
   if (status) {
     status.textContent = state.privateNetworkProxyLocked
@@ -4803,59 +5242,35 @@ function updatePrivateNetworkProxyControl() {
 }
 
 async function togglePrivateNetworkProxy() {
-  if (state.privateNetworkProxyLocked) return;
-  const button = document.getElementById('privateNetworkProxyToggle');
-  const status = document.getElementById('privateNetworkProxyStatus');
+  if (state.privateNetworkProxyLocked || state.savingPrivateNetwork) return;
   const next = !state.privateNetworkProxy;
-  if (button) { button.disabled = true; button.textContent = '正在应用…'; }
+  state.savingPrivateNetwork = true;
+  updatePrivateNetworkProxyControl();
   try {
-    const data = await fetchJson('/api/settings', {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ allowPrivateNetworkProxy: next })
-    });
-    state.privateNetworkProxy = data.allowPrivateNetworkProxy === true;
+    const data = await writeSetting('allowPrivateNetworkProxy', next);
+    state.privateNetworkProxy = next;
     state.privateNetworkProxyLocked = data.privateNetworkProxyLocked === true;
-    state.settings = { ...state.settings, ...data };
+    state.settings.allowPrivateNetworkProxy = next;
+  } catch {
+    showNotice('内网访问设置保存失败，请检查连接后重试。');
+    return;
+  } finally {
+    state.savingPrivateNetwork = false;
     updatePrivateNetworkProxyControl();
-    const retryTabs = state.tabs.filter((tab) => isIntranetUrl(tab.url) &&
-      ((state.privateNetworkProxy && tab.kernel === 'blocked') || (!state.privateNetworkProxy && tab.kernel !== 'blocked')));
-    retryTabs.forEach((tab) => navigateTab(tab.id, tab.url, true));
-  } catch (err) {
-    if (button) button.disabled = Boolean(state.privateNetworkProxyLocked);
-    if (status) status.textContent = '保存失败，请检查连接后重试。';
   }
+  const retryTabs = state.tabs.filter((tab) => !tab.sleeping && isIntranetUrl(tab.url) &&
+    ((next && tab.kernel === 'blocked') || (!next && tab.kernel !== 'blocked')));
+  retryTabs.forEach((tab) => navigateTab(tab.id, tab.url, tab.historyIndex));
 }
 
-async function setTabSleepMinutes(value) {
+function setTabSleepMinutes(value) {
   const next = Number(value);
   if (![0, 15, 30, 60].includes(next)) return;
-  const previous = Number(state.settings.autoSleepMinutes) || 0;
-  const select = document.getElementById('tabSleepMinutesSelect');
-  const status = document.getElementById('tabSleepStatus');
-  state.settings.autoSleepMinutes = next;
-  refreshBackgroundTabSleepTimers();
-  try {
-    const data = await fetchJson('/api/settings', {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ autoSleepMinutes: next })
-    });
-    state.settings = { ...state.settings, ...data };
-    if (status) status.textContent = next ? `后台标签页将在 ${next} 分钟空闲后休眠。` : '自动休眠已关闭，可点击标签上的按钮或使用右键菜单手动休眠。';
-  } catch (err) {
-    state.settings.autoSleepMinutes = previous;
-    refreshBackgroundTabSleepTimers();
-    if (select) select.value = String(previous);
-    if (typeof syncCustomSelects === 'function') syncCustomSelects();
-    if (status) status.textContent = '保存失败，已恢复上一次设置。';
-  }
+  return setPreference('autoSleepMinutes', next);
 }
 
 function closeSettingsModal() {
-  if (typeof closeAuroraSelectMenu === 'function') closeAuroraSelectMenu();
-  const modal = document.getElementById('settingsModal');
-  if (modal) modal.classList.remove('open');
+  hideDialog('settingsModal');
 }
 
 document.getElementById('settingsCloseBtn').onclick = closeSettingsModal;
@@ -4864,22 +5279,8 @@ document.getElementById('saveAuthPassBtn').onclick = saveAuthPass;
 document.getElementById('saveCertNamesBtn').onclick = saveCertNames;
 document.getElementById('privateNetworkProxyToggle').onclick = togglePrivateNetworkProxy;
 document.getElementById('tabSleepMinutesSelect').addEventListener('change', (e) => setTabSleepMinutes(e.target.value));
-document.getElementById('settingsDiagBtn').onclick = () => {
-  closeSettingsModal();
-  openDiagnosticsModal();
-};
-document.getElementById('settingsThemeSelect').addEventListener('change', async (e) => {
-  state.settings.theme = e.target.value;
-  applyTheme(e.target.value);
-  syncCustomSelects();
-  try {
-    await fetch('/api/settings', {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ theme: e.target.value })
-    });
-  } catch {}
-});
+document.getElementById('settingsDiagBtn').onclick = openDiagnosticsModal;
+document.getElementById('settingsThemeSelect').addEventListener('change', (e) => setPreference('theme', e.target.value));
 
 let activeSelectTrigger = null;
 
@@ -4954,6 +5355,7 @@ function openAuroraSelectMenu(btn) {
       e.stopPropagation();
       const val = optBtn.getAttribute('data-opt-val');
       closeAuroraSelectMenu();
+      btn.focus();
       if (sel.value !== val) {
         sel.value = val;
         sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -4972,17 +5374,27 @@ function openAuroraSelectMenu(btn) {
     : Math.max(8, Math.min(rect.right - width, vw - width - 8));
   menu.style.width = `${width}px`;
   menu.style.left = `${left}px`;
+  menu.style.maxHeight = `${Math.max(80, (openUpward ? rect.top : vh - rect.bottom) - 14)}px`;
   if (openUpward) {
     menu.style.top = 'auto';
     menu.style.bottom = `${Math.max(8, vh - rect.top + 6)}px`;
     menu.style.transformOrigin = 'bottom right';
   } else {
     menu.style.bottom = 'auto';
-    menu.style.top = `${Math.min(vh - 160, rect.bottom + 6)}px`;
+    menu.style.top = `${rect.bottom + 6}px`;
     menu.style.transformOrigin = 'top right';
   }
   menu.classList.add('open');
+  menu.querySelector('.aurora-select-opt.active')?.focus();
 }
+
+document.getElementById('auroraSelectMenu').addEventListener('keydown', (e) => {
+  if (isComposingKey(e) || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  e.preventDefault();
+  const options = Array.from(e.currentTarget.querySelectorAll('.aurora-select-opt'));
+  const step = e.key === 'ArrowDown' ? 1 : -1;
+  options[(options.indexOf(e.target) + step + options.length) % options.length]?.focus();
+});
 
 document.querySelectorAll('[data-select-target]').forEach((btn) => {
   btn.addEventListener('click', (e) => {
@@ -5007,9 +5419,6 @@ document.querySelectorAll('.modal-body').forEach((mb) => {
   mb.addEventListener('scroll', closeAuroraSelectMenu, { passive: true });
 });
 window.addEventListener('resize', closeAuroraSelectMenu);
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeAuroraSelectMenu();
-});
 syncCustomSelects();
 
 document.getElementById('menuBtn').onclick = (e) => {
@@ -5036,7 +5445,7 @@ document.getElementById('menuPopup').addEventListener('click', (e) => {
       openSidebar('bookmarks');
       break;
     case 'toggle-bmbar':
-      setBookmarksBarVisible(!state.ui.showBookmarksBar);
+      setBookmarksBarVisible(!state.settings.showBookmarksBar);
       return; // 保持菜单打开以便看到勾选状态变化
     case 'zoom-in':
       stepZoom(tab, 1);
@@ -5093,15 +5502,15 @@ document.getElementById('tabContextMenu').addEventListener('click', (e) => {
   const tab = state.tabs.find((t) => t.id === ctxTabId);
   closeTabContextMenu();
   if (!tab && act !== 'reopen') return;
-  if (act === 'reload') navigateTab(tab.id, tab.url, true);
+  if (act === 'reload') navigateTab(tab.id, tab.url, tab.historyIndex);
   else if (act === 'duplicate') createTab(tab.url);
   else if (act === 'sleep') toggleTabSleep(tab.id);
   else if (act === 'close') closeTab(tab.id);
   else if (act === 'close-others') {
-    state.tabs.filter((t) => t.id !== tab.id).forEach((t) => closeTab(t.id));
+    closeTabs((candidate) => candidate !== tab);
   } else if (act === 'close-right') {
     const idx = state.tabs.findIndex((t) => t.id === tab.id);
-    if (idx !== -1) state.tabs.slice(idx + 1).forEach((t) => closeTab(t.id));
+    if (idx !== -1) closeTabs((candidate, index) => index > idx);
   } else if (act === 'reopen') reopenLastClosedTab();
 });
 
@@ -5116,7 +5525,7 @@ document.addEventListener('click', (e) => {
     toggleMenu(false);
   }
   const dd = document.getElementById('omniDropdown');
-  if (omni.open && !dd.contains(e.target) && e.target.id !== 'urlInput') {
+  if (omni.open && !dd.contains(e.target) && e.target.id !== 'urlInput' && e.target.id !== 'urlClearBtn') {
     closeOmniDropdown();
   }
   document.querySelectorAll('.hero-engine-menu.open').forEach((m) => {
@@ -5138,25 +5547,18 @@ document.addEventListener('click', (e) => {
 // ---------------------------------------------------------------------------
 document.getElementById('newTabBtn').onclick = () => createTab('fn://newtab');
 
-document.getElementById('backBtn').onclick = () => {
-  const tab = getActiveTab();
-  if (tab && tab.historyIndex > 0) {
-    tab.historyIndex -= 1;
-    navigateTab(tab.id, tab.history[tab.historyIndex], true);
-  }
-};
-
-document.getElementById('forwardBtn').onclick = () => {
-  const tab = getActiveTab();
-  if (tab && tab.historyIndex < tab.history.length - 1) {
-    tab.historyIndex += 1;
-    navigateTab(tab.id, tab.history[tab.historyIndex], true);
-  }
-};
+document.getElementById('backBtn').onclick = () => moveInHistory(-1);
+document.getElementById('forwardBtn').onclick = () => moveInHistory(1);
 
 document.getElementById('reloadBtn').onclick = () => {
   const tab = getActiveTab();
-  if (tab) navigateTab(tab.id, tab.url, true);
+  if (!tab) return;
+  if (tab.loading) stopTabLoading(tab);
+  else navigateTab(tab.id, tab.url, tab.historyIndex);
+};
+document.getElementById('pageRetryBtn').onclick = () => {
+  const tab = getActiveTab();
+  if (tab?.loadError) navigateTab(tab.id, tab.url, tab.historyIndex);
 };
 
 document.getElementById('homeBtn').onclick = () => {
@@ -5167,23 +5569,19 @@ document.getElementById('homeBtn').onclick = () => {
 const urlInputEl = document.getElementById('urlInput');
 let omniComposing = false;
 let omniSelectOnMouseUp = false;
-let omniLastTyped = '';
 
 function findInlineSuggestion(raw) {
   if (!raw || /\s/.test(raw)) return null;
-  const q = raw.toLowerCase();
-  const candidates = [];
-  state.bookmarks.forEach((b) => candidates.push(b.url));
-  state.historyCache.forEach((h) => candidates.push(h.url));
-  for (const url of candidates) {
+  // 路径、查询参数、片段都可能区分大小写，仅对协议和主机做大小写折叠。
+  const matchKey = (text) => text.replace(/^(?:https?:\/\/)?[^/?#]*/i, (site) => site.toLowerCase());
+  const query = matchKey(raw);
+  for (const { url } of [...state.bookmarks, ...state.historyCache]) {
     if (!url || !/^https?:\/\//i.test(url)) continue;
-    const stripped = url.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
-    const strippedNoSlash = stripped.replace(/\/$/, '');
-    if (url.toLowerCase().startsWith(q) && url.length > raw.length) {
-      return { completed: raw + url.slice(raw.length), target: url };
-    }
-    if (stripped.toLowerCase().startsWith(q) && strippedNoSlash.length > raw.length) {
-      return { completed: raw + strippedNoSlash.slice(raw.length), target: url };
+    const short = url.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
+    for (const candidate of [url, short]) {
+      if (candidate.length > raw.length && matchKey(candidate).startsWith(query)) {
+        return { completed: raw + candidate.slice(raw.length), target: url };
+      }
     }
   }
   return null;
@@ -5191,8 +5589,18 @@ function findInlineSuggestion(raw) {
 
 document.getElementById('omniboxLockBtn').onclick = () => openDiagnosticsModal();
 
+const urlClearBtn = document.getElementById('urlClearBtn');
+urlClearBtn.addEventListener('mousedown', (e) => e.preventDefault());
+urlClearBtn.onclick = () => {
+  urlInputEl.value = '';
+  omni.inline = null;
+  urlInputEl.focus();
+  openOmniDropdown();
+};
+
 urlInputEl.addEventListener('compositionstart', () => {
   omniComposing = true;
+  closeOmniDropdown();
 });
 urlInputEl.addEventListener('compositionend', () => {
   omniComposing = false;
@@ -5203,10 +5611,7 @@ urlInputEl.addEventListener('focus', () => {
   urlInputEl.select();
   openOmniDropdown();
   refreshHistoryCache().then(() => {
-    if (document.activeElement === urlInputEl && !omniComposing) {
-      omni.items = buildOmniItems(urlInputEl.value);
-      renderOmniDropdown();
-    }
+    if (omni.open && omni.selected < 0 && !omniComposing) openOmniDropdown(omni.query);
   });
 });
 urlInputEl.addEventListener('mouseup', (e) => {
@@ -5216,64 +5621,54 @@ urlInputEl.addEventListener('mouseup', (e) => {
   }
 });
 urlInputEl.addEventListener('input', (e) => {
-  if (omniComposing) return;
+  if (omniComposing || e.isComposing) return;
   const val = urlInputEl.value;
-  const isDelete = e.inputType && e.inputType.startsWith('delete');
-  omniLastTyped = val;
-  if (!isDelete && val && urlInputEl.selectionStart === val.length) {
+  omni.inline = null;
+  // 粘贴、拖放和撤销都应保留用户提交的原文。
+  if ((!e.inputType || e.inputType === 'insertText') && val && urlInputEl.selectionStart === val.length) {
     const sug = findInlineSuggestion(val);
     if (sug) {
+      omni.inline = sug;
       urlInputEl.value = sug.completed;
       urlInputEl.setSelectionRange(val.length, sug.completed.length);
     }
   }
-  if (omni.open || document.activeElement === urlInputEl) openOmniDropdown();
+  if (omni.open || document.activeElement === urlInputEl) openOmniDropdown(val);
 });
 urlInputEl.addEventListener('blur', () => {
   omniSelectOnMouseUp = false;
-  setTimeout(() => closeOmniDropdown(), 120);
+  omniComposing = false;
+  closeOmniDropdown();
+  syncToolbarWithActiveTab();
 });
 urlInputEl.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowDown' && omni.items.length) {
+  if (omniComposing || isComposingKey(e)) return;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && omni.open && omni.items.length) {
     e.preventDefault();
-    omni.open = true;
-    omni.selected = omni.selected >= omni.items.length - 1 ? 0 : omni.selected + 1;
+    const last = omni.items.length - 1;
+    if (e.key === 'ArrowDown') omni.selected = omni.selected >= last ? 0 : omni.selected + 1;
+    else omni.selected = omni.selected <= 0 ? last : omni.selected - 1;
     const item = omni.items[omni.selected];
-    if (item && item.target) urlInputEl.value = item.target;
-    renderOmniDropdown();
-  } else if (e.key === 'ArrowUp' && omni.items.length) {
+    urlInputEl.value = item.kind === '搜索' ? omni.query : item.target;
+    highlightOmniSelection();
+  } else if (e.shiftKey && e.key === 'Delete' && omni.items[omni.selected]?.kind === '历史') {
     e.preventDefault();
-    omni.selected = omni.selected <= 0 ? omni.items.length - 1 : omni.selected - 1;
-    const item = omni.items[omni.selected];
-    if (item && item.target) urlInputEl.value = item.target;
-    renderOmniDropdown();
+    removeHistoryEntry(omni.items[omni.selected].target);
   } else if (e.key === 'Enter') {
-    const tab = getActiveTab();
-    if (!tab) return;
-    if (omni.open && omni.selected >= 0) {
-      activateOmniItem(omni.selected);
-    } else {
-      closeOmniDropdown();
-      navigateTab(tab.id, e.target.value);
-      e.target.blur();
-    }
+    e.preventDefault();
+    const inline = omni.inline?.completed === urlInputEl.value ? omni.inline.target : urlInputEl.value;
+    submitOmniTarget(omni.items[omni.selected]?.target ?? inline);
   } else if (e.key === 'Escape') {
-    closeOmniDropdown();
-    syncToolbarWithActiveTab();
-    e.target.blur();
+    e.preventDefault();
+    e.stopPropagation();
+    urlInputEl.blur();
   }
 });
 
-async function toggleTheme() {
+function toggleTheme() {
   const current = document.documentElement.getAttribute('data-theme');
   const next = current === 'dark' ? 'light' : 'dark';
-  state.settings.theme = next;
-  applyTheme(next);
-  await fetch('/api/settings', {
-    method: 'PUT',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ theme: next })
-  });
+  return setPreference('theme', next);
 }
 document.getElementById('themeBtn').onclick = () => toggleTheme();
 
@@ -5311,27 +5706,17 @@ function onFrameNavigationMessage(event) {
     const frame = document.getElementById(`frame-${candidate.id}`);
     return frame && frame.contentWindow === event.source;
   });
-  if (!tab || tab.pendingNavigation || tab.url === 'fn://newtab') return;
+  if (!tab || tab.kernel !== 'lite') return;
   if (event.data.tabId && event.data.tabId !== tab.id) return;
-  let urlChanged = false;
-  if (typeof event.data.url === 'string' && /^https?:\/\//i.test(event.data.url) && event.data.url !== tab.url) {
-    tab.url = event.data.url;
-    tab.history = tab.history.slice(0, tab.historyIndex + 1);
-    tab.history.push(tab.url);
-    tab.historyIndex = tab.history.length - 1;
-    urlChanged = true;
-  }
   const title = typeof event.data.title === 'string' ? event.data.title : '';
-  if (title) tab.title = title;
-  if (urlChanged || title) {
-    renderTabStrip();
-    if (tab.id === state.activeTabId) syncToolbarWithActiveTab();
-  }
+  syncFrameLocation(tab, event.data.url, title);
 }
 window.addEventListener('message', onFrameNavigationMessage);
 
 // 快捷键支持
 window.addEventListener('keydown', (e) => {
+  if (isComposingKey(e) || e.defaultPrevented) return;
+  if (state.ui.dialog) return handleDialogKey(e);
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   const tab = getActiveTab();
@@ -5359,7 +5744,7 @@ window.addEventListener('keydown', (e) => {
 
   } else if (mod && e.shiftKey && key === 'b') {
     e.preventDefault();
-    setBookmarksBarVisible(!state.ui.showBookmarksBar);
+    setBookmarksBarVisible(!state.settings.showBookmarksBar);
   } else if (mod && key === 'tab') {
     e.preventDefault();
     if (state.tabs.length > 1) {
@@ -5385,7 +5770,7 @@ window.addEventListener('keydown', (e) => {
     setZoom(tab, 1);
   } else if (mod && key === 'r') {
     e.preventDefault();
-    if (tab) navigateTab(tab.id, tab.url, true);
+    if (tab) navigateTab(tab.id, tab.url, tab.historyIndex);
   } else if (e.altKey && e.key === 'ArrowLeft') {
     e.preventDefault();
     document.getElementById('backBtn').click();
@@ -5393,8 +5778,13 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     document.getElementById('forwardBtn').click();
   } else if (e.key === 'Escape') {
-    if (document.getElementById('findBar').classList.contains('open')) closeFindBar();
-    toggleMenu(false);
+    if (document.getElementById('tabContextMenu').classList.contains('open')) closeTabContextMenu();
+    else if (document.getElementById('menuPopup').classList.contains('open')) {
+      toggleMenu(false);
+      document.getElementById('menuBtn').focus();
+    } else if (document.getElementById('findBar').classList.contains('open')) closeFindBar();
+    else if (state.ui.sidebarOpen) closeSidebar();
+    else if (tab?.loading) stopTabLoading(tab);
   }
 });
 
@@ -5462,14 +5852,37 @@ async function copyDiagnosticText(text) {
 
 async function copyDiagnostics() {
   const status = document.getElementById('diagCopyStatus');
-  const copied = await copyDiagnosticText(buildDiagnosticReport(latestDiagnostics));
-  if (status) status.textContent = copied ? '已复制' : '复制失败，请检查浏览器权限';
+  const items = latestDiagnostics;
+  const copied = await copyDiagnosticText(buildDiagnosticReport(items));
+  if (status && items === latestDiagnostics) status.textContent = copied ? '已复制' : '复制失败，请检查浏览器权限';
+}
+
+function probeDiagnosticSocket(signal) {
+  return new Promise((resolve) => {
+    const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${scheme}//${location.host}/wisp/`);
+    const finish = (ok, detail) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      ws.onopen = ws.onerror = ws.onclose = null;
+      try { ws.close(); } catch {}
+      resolve({ ok, detail });
+    };
+    const cancel = () => finish(null, '已取消');
+    const timer = setTimeout(() => finish(false, 'WebSocket 连接超时（请检查反向代理是否开启 WebSocket 支持）'), 3500);
+    signal.addEventListener('abort', cancel, { once: true });
+    ws.onopen = () => finish(true, 'Wisp WebSocket 握手成功');
+    ws.onerror = ws.onclose = () => finish(false, 'Wisp WebSocket 握手失败（反代需开启 WebSocket，或检查 AUTH_TOKEN）');
+  });
 }
 
 async function runDiagnostics() {
   const body = document.getElementById('diagBody');
   const hint = document.getElementById('diagHint');
   if (!body) return;
+  state.diagnosticAbort?.abort();
+  const run = new AbortController();
+  state.diagnosticAbort = run;
   if (hint) hint.textContent = '正在检测…';
   const copyStatus = document.getElementById('diagCopyStatus');
   if (copyStatus) copyStatus.textContent = '';
@@ -5498,14 +5911,10 @@ async function runDiagnostics() {
       })
       .join('');
   };
-  render();
-
   items[0].ok = Boolean(window.isSecureContext);
   items[0].detail = items[0].ok
     ? `当前为安全上下文 (${location.origin})`
     : '非安全上下文（HTTP），无法激活 Scramjet，请改用 HTTPS 或 localhost 访问';
-  render();
-
   const swSupported = 'serviceWorker' in navigator;
   const swActive = swSupported && Boolean(navigator.serviceWorker.controller);
   items[1].ok = swActive;
@@ -5514,47 +5923,32 @@ async function runDiagnostics() {
     : (swActive ? 'Service Worker 已激活并接管页面' : 'Service Worker 未接管（通常因非安全上下文或未信任自签证书）');
   render();
 
+  const probe = new AbortController();
+  const cancelProbe = () => probe.abort();
+  run.signal.addEventListener('abort', cancelProbe, { once: true });
   try {
     const probeUrl = location.protocol === 'https:' ? '/healthz' : httpsShellUrl() + 'healthz';
-    const resp = await fetch(probeUrl, { cache: 'no-store' });
+    const resp = await withTimeout(fetch(probeUrl, { cache: 'no-store', signal: probe.signal }), 5000, 'HTTPS 连接超时', cancelProbe);
     items[2].ok = resp.ok;
     items[2].status = resp.status;
     items[2].detail = resp.ok ? `HTTPS 探活成功 (${probeUrl})` : `HTTPS 返回异常 HTTP ${resp.status}`;
-  } catch (err) {
+  } catch {
     items[2].ok = false;
-    items[2].detail = '无法访问 HTTPS 入口（请检查 18921 端口连通性或是否已信任根证书）';
+    items[2].detail = probe.signal.aborted ? 'HTTPS 连接超时' : `无法访问 HTTPS 入口（请检查 ${state.https.port} 端口连通性或是否已信任根证书）`;
+  } finally {
+    run.signal.removeEventListener('abort', cancelProbe);
   }
+  if (run.signal.aborted) return;
   render();
 
-  await new Promise((resolve) => {
-    try {
-      const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${scheme}//${location.host}/wisp/`);
-      const timer = setTimeout(() => {
-        try { ws.close(); } catch {}
-        items[3].ok = false;
-        items[3].detail = 'WebSocket 连接超时（请检查反向代理是否开启 WebSocket 支持）';
-        resolve();
-      }, 3500);
-      ws.onopen = () => {
-        clearTimeout(timer);
-        items[3].ok = true;
-        items[3].detail = 'Wisp WebSocket 握手成功';
-        try { ws.close(); } catch {}
-        resolve();
-      };
-      ws.onerror = () => {
-        clearTimeout(timer);
-        items[3].ok = false;
-        items[3].detail = 'Wisp WebSocket 握手失败（反代需开启 WebSocket，或检查 AUTH_TOKEN）';
-        resolve();
-      };
-    } catch {
-      items[3].ok = false;
-      items[3].detail = '无法建立 WebSocket 连接';
-      resolve();
-    }
-  });
+  try {
+    Object.assign(items[3], await probeDiagnosticSocket(run.signal));
+  } catch {
+    items[3].ok = false;
+    items[3].detail = '无法建立 WebSocket 连接';
+  }
+  if (run.signal.aborted) return;
+  state.diagnosticAbort = null;
   render();
   if (hint) {
     hint.textContent = items.every((i) => i.ok) ? '全部检测通过，Scramjet 可满血运行' : '存在异常项，请按提示排查';
@@ -5562,15 +5956,12 @@ async function runDiagnostics() {
 }
 
 function openDiagnosticsModal() {
-  const modal = document.getElementById('diagModal');
-  if (!modal) return;
-  modal.classList.add('open');
+  showDialog('diagModal');
   runDiagnostics();
 }
 
 function closeDiagnosticsModal() {
-  const modal = document.getElementById('diagModal');
-  if (modal) modal.classList.remove('open');
+  hideDialog('diagModal');
 }
 
 document.getElementById('diagCloseBtn').onclick = closeDiagnosticsModal;
@@ -5583,13 +5974,15 @@ function updateAuthPassStatus() {
   const inputEl = document.getElementById('authPassInput');
   const btnEl = document.getElementById('saveAuthPassBtn');
   if (!statusEl) return;
+  const disabled = Boolean(state.settings.envLocked || state.savingPassword);
+  if (inputEl) inputEl.disabled = disabled;
+  if (btnEl) {
+    btnEl.disabled = disabled;
+    btnEl.textContent = state.savingPassword ? '保存中…' : '保存';
+  }
   if (state.settings.envLocked) {
     statusEl.textContent = '已通过环境变量 AUTH_TOKEN 锁定，界面不可修改。';
-    if (inputEl) inputEl.disabled = true;
-    if (btnEl) btnEl.disabled = true;
   } else {
-    if (inputEl) inputEl.disabled = false;
-    if (btnEl) btnEl.disabled = false;
     statusEl.textContent = state.settings.hasAuthPassword
       ? '状态：已开启访问密码保护（留空保存可关闭）。'
       : '状态：未开启密码保护（公网暴露建议设置）。';
@@ -5598,41 +5991,25 @@ function updateAuthPassStatus() {
 
 async function saveAuthPass() {
   const input = document.getElementById('authPassInput');
-  const btn = document.getElementById('saveAuthPassBtn');
-  if (!input) return;
+  if (!input || state.savingPassword || state.settings.envLocked) return;
   const val = input.value.trim();
+  state.savingPassword = true;
+  updateAuthPassStatus();
   try {
-    const resp = await fetch('/api/settings', {
-      method: 'PUT',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ authPassword: val })
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-      if (btn) {
-        btn.textContent = '失败';
-        setTimeout(() => { btn.textContent = '保存'; }, 2000);
-      }
-      return;
-    }
-    state.settings = data;
+    const data = await writeSetting('authPassword', val);
+    state.settings.hasAuthPassword = data.hasAuthPassword;
     input.value = '';
-    updateAuthPassStatus();
-    if (btn) {
-      btn.textContent = val ? '已开启 ✓' : '已关闭 ✓';
-      setTimeout(() => { btn.textContent = '保存'; }, 2000);
-    }
+    showNotice(val ? '访问密码已保存。' : '访问密码保护已关闭。');
   } catch {
-    if (btn) {
-      btn.textContent = '失败';
-      setTimeout(() => { btn.textContent = '保存'; }, 2000);
-    }
+    showNotice('访问密码保存失败，请重试。');
+  } finally {
+    state.savingPassword = false;
+    updateAuthPassStatus();
   }
 }
 
 async function ensureAuthenticated() {
   state.startup.authenticated = false;
-  const modal = document.getElementById('authLockModal');
   try {
     const info = await fetchJson('/api/auth/status', { cache: 'no-store', headers: authHeaders({}, true) });
     if (!info || typeof info.authRequired !== 'boolean' || typeof info.authenticated !== 'boolean') {
@@ -5643,7 +6020,7 @@ async function ensureAuthenticated() {
         const result = await fetchJson('/api/auth/session', { method: 'POST', headers: authHeaders({}, true) });
         if (!result || result.ok !== true) throw new Error('认证响应无效');
       }
-      modal.classList.remove('open');
+      hideDialog('authLockModal');
       return true;
     }
   } catch (err) {
@@ -5655,8 +6032,7 @@ async function ensureAuthenticated() {
   const errEl = document.getElementById('authLockErr');
   const submitBtn = document.getElementById('authLockSubmitBtn');
   setStartupIssue('auth', '');
-  modal.classList.add('open');
-  setTimeout(() => input.focus(), 50);
+  showDialog('authLockModal');
   await new Promise((resolve) => {
     const submit = async () => {
       if (submitBtn.disabled) return;
@@ -5679,7 +6055,7 @@ async function ensureAuthenticated() {
         input.value = '';
         input.onkeydown = null;
         submitBtn.onclick = null;
-        modal.classList.remove('open');
+        hideDialog('authLockModal');
         resolve();
       } catch (err) {
         errEl.textContent = err.status === 401 ? '访问密码错误' : err.message;
@@ -5689,7 +6065,7 @@ async function ensureAuthenticated() {
     };
     submitBtn.onclick = submit;
     input.onkeydown = (e) => {
-      if (e.key === 'Enter') submit();
+      if (e.key === 'Enter' && !isComposingKey(e)) submit();
     };
   });
   return true;
@@ -5718,12 +6094,15 @@ function refreshNewTabPages() {
 }
 
 async function loadStartupStatus() {
+  const policyRevision = state.settingsRevision.allowPrivateNetworkProxy;
   const status = await fetchJson('/api/status', { headers: authHeaders() });
   if (!status || typeof status !== 'object' || Array.isArray(status)) throw new Error('内核状态无效');
   state.engineMode = status.engine || 'lite';
-  state.privateNetworkProxy = status.privateNetworkProxy === true;
-  state.privateNetworkProxyLocked = status.privateNetworkProxyLocked === true;
-  updatePrivateNetworkProxyControl();
+  if (policyRevision === state.settingsRevision.allowPrivateNetworkProxy) {
+    state.privateNetworkProxy = status.privateNetworkProxy === true;
+    state.privateNetworkProxyLocked = status.privateNetworkProxyLocked === true;
+    updatePrivateNetworkProxyControl();
+  }
   if (status.https) {
     state.https = {
       enabled: !!status.https.enabled,
@@ -5751,19 +6130,26 @@ async function loadStartupStatus() {
 }
 
 async function loadStartupSettings() {
+  const revisions = { ...state.settingsRevision };
   const settings = await fetchJson('/api/settings', { headers: authHeaders() });
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('设置数据无效');
-  state.settings = { ...state.settings, ...settings };
-  if (typeof settings.allowPrivateNetworkProxy === 'boolean') state.privateNetworkProxy = settings.allowPrivateNetworkProxy;
+  const previousSleep = state.settings.autoSleepMinutes;
+  for (const [key, value] of Object.entries(settings)) {
+    if (state.settingsRevision[key] !== revisions[key]) continue;
+    if (key === 'showBookmarksBar' && typeof value !== 'boolean') continue;
+    const pending = state.preferenceWrites.get(key);
+    if (pending) pending.confirmed = value;
+    else state.settings[key] = value;
+  }
+  if (typeof state.settings.allowPrivateNetworkProxy === 'boolean') state.privateNetworkProxy = state.settings.allowPrivateNetworkProxy;
   if (typeof settings.privateNetworkProxyLocked === 'boolean') state.privateNetworkProxyLocked = settings.privateNetworkProxyLocked;
-  if (typeof settings.showBookmarksBar === 'boolean') state.ui.showBookmarksBar = settings.showBookmarksBar;
-  const sleepSelect = document.getElementById('tabSleepMinutesSelect');
-  if (sleepSelect) sleepSelect.value = String(Number(state.settings.autoSleepMinutes) || 0);
+  if (previousSleep !== state.settings.autoSleepMinutes) refreshBackgroundTabSleepTimers();
+  syncPreferenceControls();
   updatePrivateNetworkProxyControl();
+  updateAuthPassStatus();
   applyTheme(state.settings.theme || 'system');
   renderBookmarkBar();
   refreshNewTabPages();
-  if (typeof syncCustomSelects === 'function') syncCustomSelects();
 }
 
 // 认证完成即展示主页；设置、书签、历史与代理内核独立加载、独立失败。
@@ -5776,13 +6162,7 @@ function init() {
     setStartupIssue('auth', '');
     setStartupIssue('startup', '');
     if (!state.tabs.length) createTab('fn://newtab');
-    const tasks = [
-      ['status', '内核状态', loadStartupStatus],
-      ['settings', '设置', loadStartupSettings],
-      ['bookmarks', '书签', loadBookmarks],
-      ['history', '历史记录', () => refreshHistoryCache(true)]
-    ];
-    await Promise.all(tasks.map(async ([key, label, load]) => {
+    const loadPart = async (key, label, load) => {
       try {
         await load();
         setStartupIssue(key, '');
@@ -5790,7 +6170,16 @@ function init() {
         setStartupIssue(key, `${label}加载失败，可重试`);
         console.warn('[fn-browser] ' + label + '加载失败:', err);
       }
-    }));
+    };
+    state.startup.navigationReady = Promise.all([
+      loadPart('status', '内核状态', loadStartupStatus),
+      loadPart('settings', '设置', loadStartupSettings)
+    ]).finally(() => { state.startup.navigationReady = null; });
+    await Promise.all([
+      state.startup.navigationReady,
+      loadPart('bookmarks', '书签', loadBookmarks),
+      loadPart('history', '历史记录', () => refreshHistoryCache(true))
+    ]);
   })().catch((err) => {
     setStartupIssue('startup', '启动失败，可重试');
     console.warn('[fn-browser] 初始化失败:', err);

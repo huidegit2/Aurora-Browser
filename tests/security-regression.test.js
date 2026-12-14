@@ -251,6 +251,39 @@ test('bookmark writes reject unsafe colors before persisting markup values', asy
     assert.deepEqual(stored.slice(-2).map((item) => item.color), ['#165DFF', '#aBc123']);
 });
 
+test('history entry deletion removes only the requested URL and leaves other records intact on retries', async t => {
+    const legacy = ['https://docs.test', 'https://docs.test/', 'https://docs.test/path', 'https://docs.test/path/'];
+    const app = loadApp(t, '', { prepare(fixture) {
+        fs.writeFileSync(path.join(fixture, 'history.json'), JSON.stringify(legacy.map(url => ({ url }))));
+    } });
+    const server = http.createServer(app.requestHandler);
+    const origin = await listen(server);
+    t.after(() => close(server));
+    const history = origin + '/api/history';
+    const urls = ['https://docs.test/?q=一#overview', 'https://docs.test/?q=二#overview'];
+    for (const url of urls) {
+        const added = await request(history, { method: 'POST', body: JSON.stringify({ url }) });
+        assert.equal(added.status, 201);
+    }
+    const revisit = await request(history, { method: 'POST', body: JSON.stringify({ url: legacy[1] }) });
+    assert.equal(revisit.status, 201);
+    const entries = JSON.parse((await request(history)).body);
+    assert.deepEqual(entries.map(item => item.url), [legacy[1], urls[1], urls[0], legacy[2], legacy[3]]);
+    const remove = (url) => {
+        const body = JSON.stringify({ url });
+        return request(history + '/entry', {
+            method: 'DELETE', headers: { 'content-length': Buffer.byteLength(body), 'content-type': 'application/json' }, body
+        });
+    };
+    assert.equal((await remove('')).status, 400);
+    assert.equal((await remove(urls[0])).status, 200);
+    assert.equal((await remove(urls[0])).status, 200);
+    assert.equal((await remove(legacy[0])).status, 200);
+    assert.equal((await remove(legacy[2])).status, 200);
+    const remaining = JSON.parse((await request(history)).body);
+    assert.deepEqual(remaining.map((item) => item.url), [urls[1], legacy[3]]);
+});
+
 test('failed settings persistence does not activate an unpersisted password', async t => {
     const app = loadApp(t, '', { storage: { writeJson() { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); } } });
     const server = http.createServer(app.requestHandler);

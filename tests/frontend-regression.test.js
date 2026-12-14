@@ -73,6 +73,7 @@ function harness(options = {}) {
       },
       setAttribute(name, value) { node.attributes[name] = String(value); },
       getAttribute(name) { return node.attributes[name] ?? null; },
+      removeAttribute(name) { delete node.attributes[name]; },
       addEventListener(name, callback) {
         if (!listeners.has(name)) listeners.set(name, new Set());
         listeners.get(name).add(callback);
@@ -141,6 +142,7 @@ function harness(options = {}) {
   }
 
   for (const id of ['authLockModal', 'authLockInput', 'authLockErr', 'authLockSubmitBtn',
+    'diagModal', 'settingsModal', 'auroraSelectMenu', 'reloadBtn', 'pageRetryBtn', 'statusBar',
     'startupNotice', 'startupRetryBtn', 'viewportContainer', 'loadingBar', 'statusText',
     'urlInput', 'backBtn', 'forwardBtn', 'starBtn', 'omniboxLockBtn', 'engineBadge', 'menuEngineInfo',
     'diagCopyBtn', 'diagCopyStatus', 'privateNetworkProxyToggle', 'privateNetworkProxyStatus',
@@ -176,29 +178,37 @@ function harness(options = {}) {
     },
     applyTheme() {}, applyZoom() {}, resetFindState() {}, syncZoomIndicators() {}, updateHttpsSection() {},
     updateEngineBadge() {}, renderSidebarPanel() {}, installFramePopupGuards() {},
+    showNotice(message) { context.lastNotice = message; },
     renderBookmarkBar() { bookmarkRenders++; },
     renderNewTabPage(pane, tabId) { pane.innerHTML = `newtab:${tabId}`; },
-    resolveUserInput: (input) => input,
     buildProxySrc: async (target) => '/lite-proxy/' + encodeURIComponent(target),
     loadEpoxyModule: async () => ({ default: class EpoxyTransport {} })
   });
-  const stateStart = source.indexOf('const state = ');
+  const stateStart = source.indexOf('const SEARCH_ENGINES = ');
   vm.runInContext(source.slice(stateStart, source.indexOf('// Base64URL', stateStart)), context);
   context.state = vm.runInContext('state', context);
   context.state.startup.authenticated = options.authenticated !== false;
-  vm.runInContext('let latestDiagnostics = [];', context);
+  vm.runInContext('let latestDiagnostics = []; let activeSelectTrigger = null;', context);
   vm.runInContext('const HOST_COLORS = ["#165DFF", "#00B42A"]; let draggingTabId = null; let renderedTabStripToken = null;', context);
   vm.runInContext(source.slice(source.indexOf("let auroraToken = ''"), source.indexOf('function authHeaders')), context);
-  vm.runInContext('const scriptLoads = new Map(); const closedTabUrls = [];', context);
+  vm.runInContext('const scriptLoads = new Map(); const closedTabs = [];', context);
   const names = ['authHeaders', 'withToken', 'withTimeout', 'fetchJson', 'setStartupIssue', 'loadScriptTag',
-    'bootScramjet', 'canUseScramjet', 'isIntranetUrl', 'onScramjetUrlChange', 'isCurrentNavigation', 'clearTabFrameWatch', 'disposeTabFrame',
+    'isComposingKey', 'resolveSearch', 'resolveUserInput',
+    'showDialog', 'hideDialog', 'handleDialogKey', 'closeAuroraSelectMenu', 'closeDiagnosticsModal',
+    'stopTabLoading', 'showPageFailure',
+    'bootScramjet', 'canUseScramjet', 'isIntranetUrl', 'syncFrameLocation', 'isCurrentNavigation', 'clearTabFrameWatch', 'disposeTabFrame',
+    'normalizeNavigationUrl', 'recordVisit', 'commitTabUrl', 'acceptNavigation', 'closeTabs', 'reopenLastClosedTab', 'revealActiveTab',
     'watchTabFrame', 'navigateWithScramjet', 'navigateWithLite', 'createTab', 'closeTab', 'switchTab',
-    'getActiveTab', 'navigateTab', 'syncLoadingIndicator', 'showLoading', 'syncToolbarWithActiveTab',
-    'loadBookmarks', 'refreshHistoryCache', 'ensureAuthenticated', 'refreshNewTabPages',
+    'getActiveTab', 'navigateTab', 'moveInHistory', 'syncLoadingIndicator', 'showLoading', 'syncToolbarWithActiveTab',
+    'loadBookmarks', 'findBookmarkForUrl', 'renderBookmarkViews', 'refreshAfterBookmarkChange', 'deleteBookmark',
+    'openBookmarkModal', 'saveBookmark', 'bindSidebarRows', 'renderHistoryRows', 'clearHistory', 'removeHistoryEntry',
+    'refreshHistoryCache', 'ensureAuthenticated', 'refreshNewTabPages',
     'safeBookmarkColor', 'tabFavHtml', 'colorForHost', 'faviconUrlFor', 'escapeHtml',
     'renderTabStrip', 'createTabItem', 'reorderTab', 'clearTabDrag',
     'clearTabSleepTimer', 'tabHasActiveMedia', 'sleepTab', 'wakeTab', 'toggleTabSleep', 'scheduleBackgroundTabSleep',
     'refreshBackgroundTabSleepTimers', 'updatePrivateNetworkProxyControl', 'togglePrivateNetworkProxy', 'setTabSleepMinutes',
+    'writeSetting', 'setPreference', 'savePreference', 'applyPreference', 'syncPreferenceControls', 'setBookmarksBarVisible',
+    'saveCertNames', 'updateAuthPassStatus', 'saveAuthPass', 'runDiagnostics', 'probeDiagnosticSocket',
     'loadStartupStatus', 'loadStartupSettings', 'init', 'onFrameNavigationMessage',
     'buildDiagnosticReport', 'copyDiagnosticText', 'copyDiagnostics'];
   for (const name of names) vm.runInContext(applicationFunction(name), context, { filename: `index.html:${name}` });
@@ -269,6 +279,120 @@ test('private-network setting control reflects runtime state and sends the persi
   assert.equal(h.nodes.get('privateNetworkProxyToggle').getAttribute('aria-checked'), 'true');
 });
 
+test('rapid sleep choices serialize writes, keep the latest timer and roll back to the last saved value', async () => {
+  const first = deferred();
+  const last = deferred();
+  const h = harness({ fetch: (url, init) => {
+    const minutes = JSON.parse(init.body).autoSleepMinutes;
+    return minutes === 15 ? first.promise : last.promise;
+  } });
+  h.addTab('background');
+  h.addTab('active');
+  const select = h.nodes.get('tabSleepMinutesSelect');
+  const saving = h.context.setTabSleepMinutes('15');
+  h.context.setTabSleepMinutes('30');
+  h.context.setTabSleepMinutes('60');
+  assert.equal(h.requests.length, 1);
+  first.resolve(response({ autoSleepMinutes: 15, theme: 'dark' }));
+  await flush();
+  assert.deepEqual(h.requests.map(({ init }) => JSON.parse(init.body).autoSleepMinutes), [15, 60]);
+  assert.equal(select.value, '60');
+  assert.equal(h.state.settings.theme, 'system');
+  assert.equal(h.timers.get(h.state.tabs[0].sleepTimer).ms, 60 * 60_000);
+  last.resolve(response({}, 500));
+  await saving;
+  assert.equal(h.state.settings.autoSleepMinutes, 15);
+  assert.equal(select.value, '15');
+  assert.equal(h.timers.get(h.state.tabs[0].sleepTimer).ms, 15 * 60_000);
+  assert.match(h.nodes.get('tabSleepStatus').textContent, /保存失败/);
+});
+
+test('startup settings cannot overwrite local saves or pending choices, and independent writes ignore stale fields', async () => {
+  const startup = deferred();
+  const engine = deferred();
+  const h = harness({ fetch: (url, init) => {
+    if (init.method !== 'PUT') return startup.promise;
+    const patch = JSON.parse(init.body);
+    if (patch.searchEngine) return engine.promise;
+    return response({ theme: 'dark', searchEngine: 'bing', showBookmarksBar: false, ...patch });
+  } });
+  const loading = h.context.loadStartupSettings();
+  const saving = h.context.setPreference('searchEngine', 'google');
+  await h.context.setPreference('theme', 'dark');
+  await h.context.setBookmarksBarVisible(false);
+  await h.context.togglePrivateNetworkProxy();
+  startup.resolve(response({ theme: 'light', searchEngine: 'baidu', showBookmarksBar: true, allowPrivateNetworkProxy: false }));
+  await loading;
+  assert.equal(h.state.settings.theme, 'dark');
+  assert.equal(h.state.settings.showBookmarksBar, false);
+  assert.equal(h.state.privateNetworkProxy, true);
+  assert.equal(h.state.settings.searchEngine, 'google');
+  engine.resolve(response({}, 500));
+  await saving;
+  assert.equal(h.state.settings.searchEngine, 'baidu');
+  assert.match(h.context.lastNotice, /保存失败/);
+});
+
+test('failed settings submissions restore the switch, keep edited fields and allow retry', async () => {
+  const h = harness({ fetch: async () => response({}, 500) });
+  for (const id of ['certNamesInput', 'saveCertNamesBtn', 'authPassInput', 'authPassStatus', 'saveAuthPassBtn']) {
+    h.context.document.createElement('div').id = id;
+  }
+  h.nodes.get('certNamesInput').value = 'example.test';
+  h.nodes.get('authPassInput').value = 'draft';
+  const saves = [h.context.togglePrivateNetworkProxy, h.context.saveCertNames, h.context.saveAuthPass];
+  await Promise.all(saves.flatMap(save => [save(), save()]));
+  assert.equal(h.requests.length, 3);
+  assert.equal(h.nodes.get('privateNetworkProxyToggle').textContent, '已关闭');
+  assert.equal(h.nodes.get('privateNetworkProxyToggle').getAttribute('aria-checked'), 'false');
+  for (const id of ['privateNetworkProxyToggle', 'saveCertNamesBtn', 'saveAuthPassBtn']) assert.equal(h.nodes.get(id).disabled, false);
+  assert.equal(h.nodes.get('certNamesInput').value, 'example.test');
+  assert.equal(h.state.settings.certNames, undefined);
+  assert.equal(h.nodes.get('authPassInput').value, 'draft');
+  await h.context.setBookmarksBarVisible(false);
+  assert.equal(h.state.settings.showBookmarksBar, true);
+  await h.context.setPreference('theme', 'dark');
+  assert.equal(h.state.settings.theme, 'system');
+});
+
+test('diagnostic retry supersedes late results and closes outstanding probes on cancellation and timeout', async () => {
+  const first = deferred();
+  const h = harness({ fetch: () => h.requests.length === 1 ? first.promise : response({}, 200) });
+  const body = h.context.document.createElement('div');
+  body.id = 'diagBody';
+  const sockets = [];
+  h.context.WebSocket = class {
+    constructor() { sockets.push(this); }
+    close() { this.closed = true; }
+  };
+  const stale = h.context.runDiagnostics();
+  const pending = h.context.runDiagnostics();
+  await flush();
+  assert.equal(h.requests[0].init.signal.aborted, true);
+  const latest = h.context.runDiagnostics();
+  await pending;
+  await flush();
+  assert.equal(sockets[0].closed, true);
+  sockets[1].onopen();
+  await latest;
+  first.resolve(response({}, 503));
+  await stale;
+  assert.equal(sockets.length, 2);
+  assert.doesNotMatch(body.innerHTML, /503/);
+  assert.match(body.innerHTML, /握手成功/);
+  assert.equal(vm.runInContext('latestDiagnostics[2].status', h.context), 200);
+  h.context.fetch = () => new Promise(() => {});
+  const stalled = h.context.runDiagnostics();
+  h.fire(5000);
+  await flush();
+  h.fire(3500);
+  await stalled;
+  assert.match(body.innerHTML, /HTTPS 连接超时/);
+  assert.match(body.innerHTML, /WebSocket 连接超时/);
+  assert.equal(sockets[2].closed, true);
+  assert.equal(h.timers.size, 0);
+});
+
 test('manual and timed tab sleep release background frames and restore on activation', async () => {
   const h = harness();
   const a = h.addTab('a');
@@ -316,15 +440,58 @@ test('visible tab sleep action sleeps a background tab and restores it on the wa
   assert.equal(a.tab.sleeping, false);
 });
 
-test('automatic tab sleep leaves active media and the active tab untouched', () => {
+test('automatic sleep checks playing media again after another idle period and skips the active tab', () => {
   const h = harness();
   const a = h.addTab('a');
   a.pane.innerHTML = '<iframe class="proxy-frame" id="frame-a"></iframe>';
-  a.pane.children[0].contentDocument.querySelectorAll = () => [{ paused: false, ended: false }];
+  const media = { paused: false, ended: false };
+  a.pane.children[0].contentDocument.querySelectorAll = () => [media];
   h.addTab('b');
   assert.equal(h.context.sleepTab('b', false), false);
-  assert.equal(h.context.sleepTab('a', false), false);
+  h.state.settings.autoSleepMinutes = 15;
+  h.context.refreshBackgroundTabSleepTimers();
+  h.fire(15 * 60_000);
   assert.equal(a.tab.sleeping, undefined);
+  media.paused = true;
+  h.fire(15 * 60_000);
+  assert.equal(a.tab.sleeping, true);
+});
+
+test('closing multiple tabs switches directly to the survivor without waking a discarded tab', () => {
+  const h = harness();
+  h.addTab('active');
+  const sleeping = h.addTab('sleeping');
+  sleeping.pane.innerHTML = '<iframe class="proxy-frame" id="frame-sleeping"></iframe>';
+  const kept = h.addTab('kept');
+  assert.equal(h.context.sleepTab('sleeping', true), true);
+  h.context.switchTab('active');
+  h.context.closeTabs(tab => tab !== kept.tab);
+  assert.equal(h.state.tabs.length, 1);
+  assert.equal(h.context.getActiveTab(), kept.tab);
+  assert.equal(sleeping.tab.sleeping, true);
+  assert.equal(sleeping.pane.removed, true);
+});
+
+test('reopening a closed tab preserves zoom, the current history position and the forward path', async () => {
+  const h = harness();
+  h.addTab('kept');
+  const { tab } = h.addTab('a', 'fn://newtab');
+  await h.context.navigateTab('a', 'first.test');
+  await h.context.navigateTab('a', 'second.test');
+  await h.context.moveInHistory(-1);
+  tab.zoom = 1.25;
+  h.context.closeTab('a');
+  h.context.reopenLastClosedTab();
+  await flush();
+  const restored = h.context.getActiveTab();
+  assert.equal(restored.zoom, 1.25);
+  assert.deepEqual(Array.from(restored.history), ['fn://newtab', 'https://first.test/', 'https://second.test/']);
+  assert.equal(restored.historyIndex, 1);
+  assert.equal(restored.url, 'https://first.test/');
+  assert.equal(h.nodes.get('forwardBtn').disabled, false);
+  await h.context.moveInHistory(1);
+  assert.equal(restored.url, 'https://second.test/');
+  assert.equal(h.nodes.get('forwardBtn').disabled, true);
 });
 
 test('complete inline application script parses', () => {
@@ -387,6 +554,109 @@ test('bookmark colors accept only six-digit hex values', async () => {
     assert.deepEqual(colors, ['#165DFF', '#aBc123', '#165DFF'], view);
     assert.doesNotMatch(markup, /data-legacy-color/, view);
   }
+});
+
+test('a delayed home bookmark deletion preserves a new navigation and ignores stale bookmark reads', async () => {
+  const initialRead = deferred();
+  const deleting = deferred();
+  const h = harness({ fetch(url, init) {
+    if (init.method === 'DELETE') return deleting.promise;
+    if (url === '/api/bookmarks' && h.requests.length === 1) return initialRead.promise;
+    return response([]);
+  } });
+  const stale = h.context.loadBookmarks();
+  for (const name of ['getHeroEngineMeta', 'formatHeroDate', 'renderNewTabPage']) {
+    vm.runInContext(applicationFunction(name), h.context);
+  }
+  for (const id of ['heroInput-home', 'heroGo-home', 'heroEngineBtn-home', 'heroEngineMenu-home']) {
+    h.context.document.createElement('div').id = id;
+  }
+  const { pane } = h.addTab('home', 'fn://newtab');
+  const button = h.context.document.createElement('button');
+  button.setAttribute('data-id', 'old');
+  pane.querySelectorAll = selector => selector === '.site-del' ? [button] : [];
+  const old = { id: 'old', title: 'Example', url: 'https://example.test' };
+  h.state.bookmarks = [old];
+  assert.equal(h.context.findBookmarkForUrl('https://example.test/'), old);
+  h.context.renderNewTabPage(pane, 'home');
+  const remove = button.onclick({ stopPropagation() {} });
+  await h.context.deleteBookmark('old');
+  assert.equal(h.requests.filter(req => req.init.method === 'DELETE').length, 1);
+  await h.context.navigateTab('home', 'https://new.test/');
+  const frame = pane.querySelector('.proxy-frame');
+  assert.ok(frame);
+  deleting.resolve(response({ ok: true }));
+  await remove;
+  initialRead.resolve(response([old]));
+  await stale;
+  assert.equal(pane.querySelector('.proxy-frame'), frame);
+  assert.equal(h.state.bookmarks.length, 0);
+});
+
+test('saving a bookmark once keeps failed edits and never closes a subsequently opened form', async () => {
+  const first = deferred();
+  const retry = deferred();
+  const h = harness({ fetch(url, init) {
+    if (init.method === 'POST') return h.requests.length === 1 ? first.promise : retry.promise;
+    return response({}, 503);
+  } });
+  for (const id of ['bookmarkModal', 'bmTitleInput', 'bmUrlInput', 'bmCatInput', 'bookmarkError', 'saveBmBtn']) {
+    h.context.document.createElement('div').id = id;
+  }
+  h.context.openBookmarkModal('Example', 'https://example.test');
+  const saving = h.context.saveBookmark();
+  assert.equal(h.nodes.get('saveBmBtn').disabled, true);
+  await h.context.saveBookmark();
+  assert.equal(h.requests.length, 1);
+  first.resolve(response({}, 500));
+  await saving;
+  assert.equal(h.nodes.get('saveBmBtn').disabled, false);
+  assert.equal(h.nodes.get('bookmarkModal').classList.contains('open'), true);
+  assert.equal(h.nodes.get('bmUrlInput').value, 'https://example.test');
+  assert.match(h.nodes.get('bookmarkError').textContent, /保存书签失败/);
+  const retried = h.context.saveBookmark();
+  h.context.hideDialog('bookmarkModal');
+  h.context.openBookmarkModal('Other', 'https://other.test/');
+  retry.resolve(response({ id: 'one', url: 'https://example.test', title: 'Example' }, 201));
+  await retried;
+  assert.equal(h.nodes.get('bookmarkModal').classList.contains('open'), true);
+  assert.equal(h.nodes.get('bmTitleInput').value, 'Other');
+  assert.equal(h.state.bookmarks[0].id, 'one');
+  assert.match(h.context.lastNotice, /已保存/);
+});
+
+test('history deletion and confirmed clear ignore stale reads and preserve entries on failure', async () => {
+  const read = deferred();
+  const removing = deferred();
+  const h = omniboxHarness({ fetch(url, init) {
+    if (init.method !== 'DELETE') return read.promise;
+    if (url === '/api/history/entry') return removing.promise;
+    return response({}, h.requests.length === 3 ? 503 : 200);
+  } });
+  const items = [{ title: 'A', url: 'https://a.test' }, { title: 'B', url: 'https://b.test/' },
+    { title: 'A again', url: 'https://a.test/' }];
+  h.state.historyCache = items;
+  const stale = h.context.refreshHistoryCache();
+  const deleted = h.context.removeHistoryEntry(items[0].url);
+  assert.equal(await h.context.removeHistoryEntry(items[2].url), false);
+  assert.equal(h.requests.length, 2);
+  assert.deepEqual(JSON.parse(h.requests[1].init.body), { url: items[0].url });
+  removing.resolve(response({ ok: true }));
+  assert.equal(await deleted, true);
+  const clear = h.context.document.createElement('button');
+  clear.id = 'sideClearHistory';
+  h.context.window.confirm = () => false;
+  await h.context.clearHistory();
+  assert.equal(h.requests.length, 2);
+  h.context.window.confirm = () => true;
+  await h.context.clearHistory();
+  assert.equal(clear.disabled, false);
+  assert.deepEqual(h.state.historyCache, [items[1]]);
+  assert.match(h.context.lastNotice, /清空浏览记录失败/);
+  await h.context.clearHistory();
+  read.resolve(response(items));
+  await stale;
+  assert.equal(h.state.historyCache.length, 0);
 });
 
 test('renderTabStrip preserves tab nodes and listeners across status updates', () => {
@@ -609,21 +879,58 @@ test('live iframe installs popup guards on its load event', () => {
   pane.innerHTML = '<iframe class="proxy-frame" id="frame-popup-test"></iframe>';
   const frame = pane.querySelector('.proxy-frame');
   vm.runInContext(applicationFunction('installFramePopupGuards'), h.context);
-  h.context.watchTabFrame(tab, pane, frame, tab.navigationSeq);
+  h.context.watchTabFrame(tab, pane, frame);
   frame.dispatch('load');
   assert.equal(frame.contentWindow.__auroraOpenWrapped, true);
   assert.equal(frame.contentDocument.listeners.get('click').length, 2);
   assert.equal(frame.contentDocument.listeners.get('auxclick').length, 2);
 });
 
-test('download shortcut is left to the host browser after NAS management is removed', () => {
-  const h = harness();
+function installShortcuts(h) {
   let onKeydown;
   h.context.window.addEventListener = (name, callback) => { if (name === 'keydown') onKeydown = callback; };
   const start = source.indexOf('// 快捷键支持');
   const end = source.indexOf('// 系统主题变化时', start);
   assert.ok(start >= 0 && end > start);
   vm.runInContext(source.slice(start, end), h.context);
+  return onKeydown;
+}
+
+test('dialogs take priority over shortcuts, close one layer at a time and cancel pending diagnostics', () => {
+  const h = harness();
+  const onKeydown = installShortcuts(h);
+  const press = (key, details) => onKeydown({ key, preventDefault() {}, ...details });
+  const opener = h.nodes.get('newTabBtn');
+  let focused = false;
+  opener.isConnected = true;
+  opener.focus = () => { focused = true; };
+  h.context.document.activeElement = opener;
+  h.context.showDialog('settingsModal');
+  press('t', { ctrlKey: true });
+  assert.equal(h.state.tabs.length, 0);
+  vm.runInContext('activeSelectTrigger = document.getElementById("newTabBtn")', h.context);
+  press('Escape', { isComposing: true });
+  assert.equal(focused, false);
+  press('Escape');
+  assert.equal(focused, true);
+  assert.equal(h.state.ui.dialog.id, 'settingsModal');
+  focused = false;
+  press('Escape');
+  assert.equal(h.state.ui.dialog, null);
+  assert.equal(focused, true);
+  h.context.showDialog('diagModal');
+  const probe = new AbortController();
+  h.state.diagnosticAbort = probe;
+  h.context.closeDiagnosticsModal();
+  assert.equal(probe.signal.aborted, true);
+  h.context.showDialog('authLockModal');
+  press('Escape');
+  assert.equal(h.state.ui.dialog.id, 'authLockModal');
+});
+
+test('download shortcut is left to the host browser after NAS management is removed', () => {
+  const h = harness();
+  const onKeydown = installShortcuts(h);
   for (const modifier of ['ctrlKey', 'metaKey']) {
     let prevented = false;
     onKeydown({ key: 'j', [modifier]: true, preventDefault() { prevented = true; } });
@@ -762,6 +1069,34 @@ test('home renders before independent startup data and failed data can be retrie
   assert.equal(h.nodes.get('startupRetryBtn').hidden, true);
 });
 
+test('an early search waits for engine status and settings but can start before bookmarks arrive', async () => {
+  const status = deferred();
+  const settings = deferred();
+  const bookmarks = deferred();
+  const h = harness({ authenticated: false, fetch: async (url) => {
+    if (url === '/api/auth/status') return response({ authRequired: false, authenticated: true });
+    if (url === '/api/status') return status.promise;
+    if (url === '/api/settings') return settings.promise;
+    if (url === '/api/bookmarks') return bookmarks.promise;
+    return response([]);
+  } });
+  const startup = h.context.init();
+  await flush();
+  const tab = h.context.getActiveTab();
+  const search = h.context.navigateTab(tab.id, 'aurora browser');
+  status.resolve(response({ engine: 'lite' }));
+  await flush();
+  assert.equal(tab.loading, true);
+  assert.equal(tab.url, 'fn://newtab');
+  assert.equal(h.nodes.has(`frame-${tab.id}`), false);
+  settings.resolve(response({ searchEngine: 'google' }));
+  await search;
+  assert.equal(tab.url, 'https://www.google.com/search?q=aurora%20browser');
+  assert.equal(tab.kernel, 'lite');
+  bookmarks.resolve(response([]));
+  await startup;
+});
+
 test('script loading is bounded, cleans failed nodes and caches only successful loads', async () => {
   const h = harness({ autoLoadScripts: false });
   const first = h.context.loadScriptTag('/stalled.js');
@@ -850,6 +1185,7 @@ test('rapid lite navigation ignores an old asynchronous proxy URL and records on
   assert.equal(h.nodes.get('frame-a'), frame);
   assert.equal(pane.querySelector('.proxy-frame').src, '/lite-proxy/second');
   assert.equal(tab.url, 'https://second.test/');
+  assert.deepEqual(tab.history, ['https://a.test/', 'https://second.test/']);
   assert.deepEqual(h.requests.map((request) => JSON.parse(request.init.body).url), ['https://second.test/']);
   assert.equal(frame.getAttribute('sandbox'), 'allow-scripts allow-forms allow-downloads');
   assert.equal(frame.getAttribute('referrerpolicy'), 'no-referrer');
@@ -866,6 +1202,7 @@ test('late kernel startup cannot replace a newer home navigation', async () => {
   boot.resolve(false);
   await first;
   assert.equal(tab.url, 'fn://newtab');
+  assert.deepEqual(tab.history, ['https://a.test/', 'fn://newtab']);
   assert.equal(pane.innerHTML, 'newtab:a');
   assert.equal(h.nodes.get('frame-a'), undefined);
   assert.equal(h.requests.length, 0);
@@ -941,11 +1278,11 @@ test('explicit Scramjet A to B navigation rejects late A watcher and loading cal
   const frameB = h.nodes.get('frame-a');
   const timerB = tab.loadTimer;
   const expected = { url: tab.url, title: tab.title, history: Array.from(tab.history),
-    historyIndex: tab.historyIndex, expectedUrl: tab.sjExpectUrl, requests: h.requests.length };
+    historyIndex: tab.historyIndex, awaitingLocation: tab.awaitingLocation, requests: h.requests.length };
 
   watchers[0]('https://a.test/');
   assert.deepEqual({ url: tab.url, title: tab.title, history: Array.from(tab.history),
-    historyIndex: tab.historyIndex, expectedUrl: tab.sjExpectUrl, requests: h.requests.length }, expected);
+    historyIndex: tab.historyIndex, awaitingLocation: tab.awaitingLocation, requests: h.requests.length }, expected);
   oldLoad();
   oldError();
   oldTimeout();
@@ -965,7 +1302,7 @@ test('explicit Scramjet A to B navigation rejects late A watcher and loading cal
   assert.equal(frameB.callbacks('error').length, 1);
 });
 
-test('the current Scramjet frame keeps programmatic URL, in-page clicks and redirects in history', async () => {
+test('Scramjet records page clicks once and replaces the initial target on a landing redirect', async () => {
   const h = harness();
   const { tab } = h.addTab('a', 'fn://newtab');
   const watchers = [];
@@ -973,12 +1310,13 @@ test('the current Scramjet frame keeps programmatic URL, in-page clicks and redi
   h.state.sj.ready = true;
   h.state.sj.controller = { createFrame() { return { go() {}, destroy() {} }; } };
   await h.context.navigateTab('a', 'https://a.test/');
-  await h.context.navigateTab('a', 'https://b.test/');
+  await h.context.navigateTab('a', 'b.test');
   const watcher = watchers[watchers.length - 1];
   const frameB = h.nodes.get('frame-a');
   const historyWrites = h.requests.length;
+  assert.equal(tab.awaitingLocation, true);
   watcher('https://b.test/');
-  assert.equal(tab.sjExpectUrl, null);
+  assert.equal(tab.awaitingLocation, false);
   assert.equal(tab.history.length, 3);
   assert.equal(h.requests.length, historyWrites);
   watcher('https://b.test/clicked');
@@ -998,8 +1336,77 @@ test('the current Scramjet frame keeps programmatic URL, in-page clicks and redi
   await h.context.navigateTab('a', 'https://next.test/start');
   watchers[watchers.length - 1]('https://next.test/redirected');
   assert.equal(tab.url, 'https://next.test/redirected');
-  assert.equal(tab.sjExpectUrl, null);
-  assert.deepEqual(Array.from(tab.history).slice(-2), ['https://next.test/start', 'https://next.test/redirected']);
+  assert.equal(tab.awaitingLocation, false);
+  assert.deepEqual(tab.history.slice(-2), ['https://redirected.test/final', 'https://next.test/redirected']);
+  await h.context.moveInHistory(-1);
+  assert.equal(tab.url, 'https://redirected.test/final');
+  await h.context.moveInHistory(1);
+  assert.equal(tab.url, 'https://next.test/redirected');
+  assert.equal(tab.history.length, 6);
+});
+
+test('a landing redirect back to the previous page needs just one Back and keeps the forward path', async () => {
+  const h = harness();
+  const { tab } = h.addTab('a', 'fn://newtab');
+  await h.context.navigateTab('a', 'example.test');
+  await h.context.navigateTab('a', 'example.test/login');
+  await h.context.navigateTab('a', 'other.test');
+  await h.context.moveInHistory(-1);
+  h.context.syncFrameLocation(tab, 'https://example.test/');
+  assert.deepEqual(tab.history, ['fn://newtab', 'https://example.test/', 'https://other.test/']);
+  assert.equal(tab.historyIndex, 1);
+  await h.context.moveInHistory(-1);
+  assert.equal(tab.url, 'fn://newtab');
+});
+
+test('stopping before a new frame is ready keeps the page live and never edits its bookmark', async () => {
+  const h = harness();
+  const { tab } = h.addTab('a', 'fn://newtab');
+  installFrameRegistry(h);
+  h.state.bookmarks = [{ title: 'Page', url: 'https://a.test/' }];
+  await h.context.navigateTab('a', 'a.test');
+  const frame = h.nodes.get('frame-a');
+  frame.dispatch('load');
+  const gate = deferred();
+  h.state.startup.navigationReady = gate.promise;
+  const pending = h.context.navigateTab('a', 'b.test');
+  assert.equal(h.nodes.get('urlInput').value, 'https://b.test/');
+  assert.equal(h.nodes.get('starBtn').disabled, true);
+  h.context.stopTabLoading(tab);
+  gate.resolve();
+  await pending;
+  assert.equal(h.nodes.get('frame-a'), frame);
+  assert.equal(h.nodes.get('urlInput').value, 'https://a.test/');
+  assert.equal(h.nodes.get('starBtn').disabled, false);
+  assert.equal(h.nodes.get('starBtn').classList.contains('starred'), true);
+  tab.sjFrame.plugins.at(-1).onUrlChange('https://a.test/click');
+  assert.deepEqual(tab.history, ['fn://newtab', 'https://a.test/', 'https://a.test/click']);
+});
+
+test('stop and retry use the current page without extending history or accepting stale load events', async () => {
+  const h = harness();
+  const { tab, pane } = h.addTab('a', 'fn://newtab');
+  const start = source.indexOf("document.getElementById('reloadBtn').onclick");
+  const end = source.indexOf("document.getElementById('homeBtn').onclick", start);
+  vm.runInContext(source.slice(start, end), h.context);
+  await h.context.navigateTab('a', 'example.test');
+  const reload = h.nodes.get('reloadBtn');
+  const retry = h.nodes.get('pageRetryBtn');
+  const late = h.nodes.get('frame-a').callbacks('load')[0];
+  assert.equal(reload.title, '停止加载');
+  reload.onclick();
+  assert.match(pane.innerHTML, /已停止加载/);
+  assert.equal(tab.loading, false);
+  assert.equal(retry.hidden, false);
+  retry.onclick();
+  await flush();
+  late();
+  assert.equal(tab.loading, true);
+  assert.equal(retry.hidden, true);
+  h.nodes.get('frame-a').dispatch('load');
+  assert.equal(tab.loading, false);
+  assert.equal(tab.loadError, '');
+  assert.deepEqual(tab.history, ['fn://newtab', 'https://example.test/']);
 });
 
 test('Scramjet 0.1.0 frames registry stays bounded without destroy across navigation, home, lite and close', async () => {
@@ -1068,7 +1475,7 @@ test('frame release uses its owning controller and preserves native destroy and 
     assert.deepEqual(replacement.frames, [unrelatedFrame]);
     assert.equal(destroys, mode === 'absent' ? 0 : 1);
     assert.equal(tab.sjFrame, null);
-    assert.equal(tab.sjExpectUrl, null);
+    assert.equal(tab.awaitingLocation, false);
     assert.equal(tab.loadTimer, null);
     assert.equal(element.removed, true);
     assert.equal(element.callbacks('load').length, 0);
@@ -1118,6 +1525,32 @@ test('Scramjet frame failure preserves the lite fallback', async () => {
   assert.ok(h.nodes.get('frame-a').src.startsWith('/lite-proxy/'));
 });
 
+test('Lite records one history entry per page even when the bridge repeats a URL with a new title', async () => {
+  const h = harness();
+  const { tab } = h.addTab('a', 'fn://newtab');
+  await h.context.navigateTab('a', 'example.test');
+  const frame = h.nodes.get('frame-a');
+  const report = (url, title) => h.context.onFrameNavigationMessage({
+    source: frame.contentWindow, origin: 'null', data: { type: 'fn-browser-nav', tabId: 'a', url, title }
+  });
+  report('https://example.test/', 'Example');
+  report('https://example.test/path', 'example.test');
+  report('https://example.test/path', 'Page title');
+  assert.equal(tab.title, 'Page title');
+  assert.deepEqual(tab.history, ['fn://newtab', 'https://example.test/', 'https://example.test/path']);
+  assert.deepEqual(h.requests.map(request => JSON.parse(request.init.body).url),
+    ['https://example.test/', 'https://example.test/path']);
+  await h.context.moveInHistory(-1);
+  assert.equal(tab.url, 'https://example.test/');
+  await h.context.moveInHistory(-1);
+  assert.equal(tab.url, 'fn://newtab');
+  assert.equal(h.nodes.get('backBtn').disabled, true);
+  await h.context.moveInHistory(1);
+  await h.context.navigateTab('a', 'other.test');
+  assert.deepEqual(tab.history, ['fn://newtab', 'https://example.test/', 'https://other.test/']);
+  assert.equal(h.nodes.get('forwardBtn').disabled, true);
+});
+
 test('navigation messages reject forged sources, origins and mismatched tab ids and accept the real opaque frame', async () => {
   const h = harness();
   h.context.canUseScramjet = () => false;
@@ -1163,23 +1596,222 @@ test('Safari Compact shell preserves viewport, design tokens and mobile 16px ant
   assert.equal(/var\(--(?:border|text)\)/.test(html), false, 'Found undefined CSS variable var(--border) or var(--text)');
 });
 
+function omniboxHarness(options = {}) {
+  const h = harness(options);
+  const { document } = h.context;
+  const input = h.nodes.get('urlInput');
+  input.focus = () => {
+    if (document.activeElement === input) return;
+    document.activeElement = input;
+    input.dispatch('focus');
+  };
+  input.blur = () => {
+    document.activeElement = null;
+    input.dispatch('blur');
+  };
+  input.setSelectionRange = (start, end) => { input.selectionStart = start; input.selectionEnd = end; };
+  function type(text, inputType = 'insertText') {
+    input.value = text;
+    input.setSelectionRange(text.length, text.length);
+    input.dispatch('input', { inputType });
+  }
+  for (const id of ['omnibox', 'omniDropdown', 'urlClearBtn']) document.createElement('div').id = id;
+  const dd = h.nodes.get('omniDropdown');
+  dd.querySelectorAll = (selector) => {
+    if (selector !== '.omni-row') return [];
+    if (!dd.children.length) {
+      for (const [, id] of dd.innerHTML.matchAll(/class="omni-row" id="([^"]+)"/g)) {
+        const row = dd.appendChild(document.createElement('div'));
+        row.id = id;
+        row.scrollIntoView = ({ block }) => { row.scrolled = block; };
+      }
+    }
+    return dd.children;
+  };
+  const omniStart = source.indexOf('const omni = ');
+  const inputStart = source.indexOf('const urlInputEl = ');
+  vm.runInContext(source.slice(omniStart, source.indexOf('// 页内查找', omniStart)), h.context);
+  vm.runInContext(source.slice(inputStart, source.indexOf('function toggleTheme(', inputStart)), h.context);
+  return { ...h, input, type, dd, omni: vm.runInContext('omni', h.context) };
+}
+
+test('omnibox deduplicates navigation targets and distinguishes explicit search from opening a URL', async () => {
+  const h = omniboxHarness();
+  const { tab } = h.addTab('a');
+  h.state.settings.searchEngine = 'baidu';
+  h.state.historyCache = [{ title: 'History', url: 'https://example.test/' }, { title: 'Doc', url: 'https://example.test/doc' }];
+  h.state.bookmarks = [{ title: 'Document', url: 'https://example.test/doc' }];
+  h.input.focus();
+  h.type('example.test');
+  assert.deepEqual(Array.from(h.omni.items, (it) => it.kind), ['打开', '历史', '搜索']);
+  assert.equal(h.omni.items[0].target, 'https://example.test');
+  h.input.dispatch('keydown', { key: 'ArrowUp' });
+  assert.equal(h.input.value, 'example.test');
+  h.input.dispatch('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(tab.url, 'https://www.baidu.com/s?wd=example.test');
+  assert.equal(h.input.value, tab.url);
+  h.input.focus();
+  h.type('https://example.test/search?q=foo');
+  h.dd.children[0].dispatch('click');
+  await flush();
+  assert.equal(tab.url, 'https://example.test/search?q=foo');
+});
+
+test('omnibox preserves the original completion URL and discards it on further edits or Escape', async () => {
+  const h = omniboxHarness();
+  const { tab } = h.addTab('a');
+  const url = 'http://www.example.test/docs/';
+  h.state.bookmarks = [{ title: 'Docs', url }];
+  h.input.focus();
+  h.type('exa');
+  assert.equal(h.input.value, 'example.test/docs');
+  assert.equal(h.input.selectionStart, 3);
+  assert.match(h.omni.items.at(-1).title, /“exa”/);
+  h.input.dispatch('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(tab.url, url);
+  h.input.focus();
+  h.type('exa');
+  h.type('other.test');
+  h.input.dispatch('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(tab.url, 'https://other.test/');
+  h.input.focus();
+  h.type('discard this edit');
+  h.input.dispatch('keydown', { key: 'Escape' });
+  assert.equal(h.input.value, tab.url);
+  assert.equal(h.omni.open, false);
+  h.input.focus();
+  h.type('https://example.test', 'insertFromPaste');
+  assert.equal(h.input.value, 'https://example.test');
+  h.type('example.test', 'insertFromPaste');
+  assert.equal(h.input.value, 'example.test');
+  h.nodes.get('urlClearBtn').onclick();
+  h.fire(120);
+  assert.equal(h.context.document.activeElement, h.input);
+  assert.equal(h.input.value, '');
+  assert.equal(h.omni.open, true);
+  h.type('unfinished edit');
+  h.input.blur();
+  assert.equal(h.input.value, tab.url);
+  assert.equal(h.omni.open, false);
+});
+
+test('omnibox completions respect case in paths, queries and fragments', () => {
+  const h = omniboxHarness();
+  h.state.bookmarks = [{ title: 'Docs', url: 'https://example.test/Doc?Key=Value#Part' }];
+  h.input.focus();
+  for (const raw of ['example.test/d', 'https://example.test/Doc?k', 'example.test/Doc?Key=Value#p']) {
+    h.type(raw);
+    assert.equal(h.input.value, raw);
+  }
+  h.type('HTTPS://EXAMPLE.TEST/D');
+  assert.equal(h.input.value, 'HTTPS://EXAMPLE.TEST/Doc?Key=Value#Part');
+});
+
+test('omnibox keeps keyboard selection visible and stable during a late history refresh', async () => {
+  const history = deferred();
+  const h = omniboxHarness({ fetch: (url, init) => init.method ? response({}) : history.promise });
+  const { tab } = h.addTab('a');
+  h.state.historyCache = [{ title: 'One', url: 'https://one.test/' }, { title: 'Two', url: 'https://two.test/' }];
+  h.input.focus();
+  const renders = h.dd.markupWrites;
+  h.input.dispatch('keydown', { key: 'ArrowUp' });
+  const row = h.dd.children[1];
+  assert.equal(row.scrolled, 'nearest');
+  assert.equal(row.getAttribute('aria-selected'), 'true');
+  assert.equal(h.input.getAttribute('aria-activedescendant'), row.id);
+  history.resolve(response([]));
+  await flush();
+  assert.equal(h.dd.markupWrites, renders);
+  h.input.dispatch('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(tab.url, 'https://two.test/');
+  assert.equal(h.input.getAttribute('aria-expanded'), 'false');
+});
+
+test('omnibox history removal by click and Shift+Delete preserves edits and never navigates', async () => {
+  const pending = deferred();
+  const records = [{ title: 'One', url: 'https://one.test' }, { title: 'Two', url: 'https://two.test/' }];
+  const h = omniboxHarness({ fetch: (url, init) => init.method === 'DELETE' ? pending.promise : response(records) });
+  const { tab } = h.addTab('a');
+  h.input.focus();
+  await flush();
+  assert.match(h.dd.innerHTML, /class="omni-delete"/);
+  const target = h.context.document.createElement('button');
+  target.className = 'omni-delete';
+  h.dd.children[0].dispatch('click', { target });
+  assert.equal(JSON.parse(h.requests.at(-1).init.body).url, records[0].url);
+  h.type('two');
+  pending.resolve(response({ ok: true }));
+  await flush();
+  assert.equal(h.input.value, 'two.test');
+  assert.equal(h.omni.items[0].target, records[1].url);
+  h.input.dispatch('keydown', { key: 'ArrowDown' });
+  h.input.dispatch('keydown', { key: 'Delete', shiftKey: true });
+  await flush();
+  assert.equal(h.state.historyCache.length, 0);
+  assert.equal(h.input.value, 'two');
+  assert.equal(h.omni.selected, -1);
+  assert.equal(h.context.document.activeElement, h.input);
+  assert.equal(tab.navigationSeq, 0);
+});
+
+test('clearing history updates a newly focused omnibox and restores the typed prefix', async () => {
+  const pending = deferred();
+  const records = [{ title: 'Example', url: 'https://example.test/' }];
+  const h = omniboxHarness({ fetch: (url, init) => init.method === 'DELETE' ? pending.promise : response(records) });
+  h.addTab('a');
+  h.context.document.createElement('button').id = 'sideClearHistory';
+  h.context.window.confirm = () => true;
+  const clearing = h.context.clearHistory();
+  h.input.focus();
+  await flush();
+  h.type('exa');
+  assert.equal(h.input.value, 'example.test');
+  pending.resolve(response({ ok: true }));
+  await clearing;
+  assert.deepEqual(Array.from(h.omni.items, (item) => item.kind), ['搜索']);
+  assert.equal(h.input.value, 'exa');
+  assert.equal(h.omni.inline, null);
+});
+
+test('omnibox and start page defer Enter to the IME until composition completes', async () => {
+  const h = omniboxHarness();
+  const { tab, pane } = h.addTab('home', 'fn://newtab');
+  for (const name of ['getHeroEngineMeta', 'formatHeroDate', 'renderNewTabPage']) vm.runInContext(applicationFunction(name), h.context);
+  for (const id of ['heroInput-home', 'heroGo-home', 'heroEngineBtn-home', 'heroEngineMenu-home']) {
+    h.context.document.createElement('div').id = id;
+  }
+  h.context.renderNewTabPage(pane, 'home');
+  const hero = h.nodes.get('heroInput-home');
+  hero.value = 'zhongwen';
+  h.input.focus();
+  h.input.dispatch('compositionstart');
+  h.type('zhongwen');
+  h.input.dispatch('keydown', { key: 'Enter' });
+  h.input.dispatch('compositionend');
+  for (const flags of [{ keyCode: 229 }, { isComposing: true }]) {
+    hero.onkeydown({ key: 'Enter', ...flags });
+    h.input.dispatch('keydown', { key: 'Enter', ...flags });
+  }
+  assert.equal(tab.navigationSeq, 0);
+  h.type('中文');
+  h.input.dispatch('keydown', { key: 'Enter' });
+  await flush();
+  assert.equal(new URL(tab.url).searchParams.get('q'), '中文');
+  assert.equal(tab.navigationSeq, 1);
+});
+
 test('renderOmniDropdown opens upward from mobile bottom dock and downward on desktop', () => {
-  const h = harness();
-  const dd = h.context.document.createElement('div');
-  dd.id = 'omniDropdown';
-  const omnibox = h.context.document.createElement('div');
-  omnibox.id = 'omnibox';
+  const h = omniboxHarness();
+  const { dd } = h;
+  const omnibox = h.nodes.get('omnibox');
   let rect = { left: 16, top: 740, bottom: 780, width: 320 };
   omnibox.getBoundingClientRect = () => rect;
   h.context.window.innerWidth = 390;
   h.context.window.innerHeight = 844;
-  h.context.escapeHtml = (s) => String(s);
-
-  const omniStart = source.indexOf('const omni = ');
-  const findStart = source.indexOf('// 页内查找', omniStart);
-  assert.ok(omniStart >= 0 && findStart > omniStart);
-  vm.runInContext(source.slice(omniStart, findStart), h.context);
-
   vm.runInContext('omni.open = true; omni.items = [{ kind: "打开", title: "https://example.test", sub: "", target: "https://example.test" }]; renderOmniDropdown();', h.context);
   assert.equal(dd.style.top, 'auto');
   assert.equal(dd.style.bottom, '112px');

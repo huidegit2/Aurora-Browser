@@ -251,6 +251,20 @@ function parseBody(req) {
     });
 }
 
+function historyUrlKey(url) {
+    try {
+        return new URL(url).href;
+    } catch {
+        return url;
+    }
+}
+
+function readHistoryWithout(url) {
+    // 旧版本可能同时保存了裸域名和带根路径斜杠的地址。
+    const key = historyUrlKey(url);
+    return readJson(HISTORY_FILE, []).filter((item) => historyUrlKey(item.url) !== key);
+}
+
 async function handleApi(req, res, pathname, parsedUrl) {
     // 查询是否开启了访问密码（免鉴权）
     if (pathname === '/api/auth/status' && req.method === 'GET') {
@@ -335,6 +349,15 @@ async function handleApi(req, res, pathname, parsedUrl) {
         return sendJson(res, 200, { ok: true });
     }
 
+    if (pathname === '/api/history/entry' && req.method === 'DELETE') {
+        const data = await parseBody(req);
+        if (typeof data?.url !== 'string' || !data.url.trim()) {
+            return sendJson(res, 400, { error: 'URL is required' });
+        }
+        writeJson(HISTORY_FILE, readHistoryWithout(data.url));
+        return sendJson(res, 200, { ok: true });
+    }
+
     if (pathname === '/api/history') {
         if (req.method === 'GET') {
             return sendJson(res, 200, readJson(HISTORY_FILE, []));
@@ -345,8 +368,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
                 return sendJson(res, 200, { ok: true });
             }
             const settings = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
-            let list = readJson(HISTORY_FILE, []);
-            list = list.filter((h) => h.url !== data.url);
+            let list = readHistoryWithout(data.url);
             list.unshift({
                 id: `his-${Date.now()}`,
                 title: String(data.title || data.url).slice(0, 80),
