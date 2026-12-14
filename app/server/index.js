@@ -317,7 +317,9 @@ async function handleApi(req, res, pathname, parsedUrl) {
                 title: String(data.title || '未命名网页').slice(0, 40),
                 url: String(data.url || '').trim(),
                 category: String(data.category || '常用网站').slice(0, 20),
-                color: String(data.color || '#165DFF')
+                color: typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)
+                    ? data.color
+                    : '#165DFF'
             };
             if (!item.url) return sendJson(res, 400, { error: 'URL is required' });
             list.push(item);

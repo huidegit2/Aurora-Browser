@@ -2785,7 +2785,7 @@ async function serverTransportFetch(remoteUrl, method, body, headers, signal) {
   new DataView(lenBuf).setUint32(0, metaBytes.byteLength, false);
   const parts = [lenBuf, metaBytes];
   if (body != null && upperMethod !== 'GET' && upperMethod !== 'HEAD') {
-    parts.push(body);
+    parts.push(await bufferProxyRequestBody(body));
   }
 
   const resp = await fetch('/api/transport-fetch', {
@@ -3040,7 +3040,10 @@ async function bootScramjet() {
     const serviceworker = navigator.serviceWorker.controller || registration.active;
     if (!serviceworker) throw new Error('Service Worker 未能激活');
 
-    await wait(loadScriptTag('/scramjet/scramjet.js'), 'Scramjet 脚本');
+    await wait(Promise.all([
+      loadScriptTag('/scramjet/scramjet.js'),
+      loadScriptTag('/proxy-request-body.js')
+    ]), 'Scramjet 脚本');
     await wait(loadScriptTag('/controller/controller.api.js'), 'Controller 脚本');
     await wait(loadScriptTag('/utils/scramjet-utils.js'), '内核工具脚本');
 
@@ -3057,16 +3060,10 @@ async function bootScramjet() {
       const rawTransportRequest = transport.request.bind(transport);
       transport.request = async (remote, method, body, headers, signal) => {
         const remoteUrl = remote instanceof URL ? remote : new URL(String(remote));
-        let nextBody = body;
         const upperMethod = String(method || 'GET').toUpperCase();
-        if (
-          upperMethod !== 'GET' &&
-          upperMethod !== 'HEAD' &&
-          typeof ReadableStream === 'function' &&
-          nextBody instanceof ReadableStream
-        ) {
-          nextBody = await new Response(nextBody).arrayBuffer();
-        }
+        const nextBody = body != null && upperMethod !== 'GET' && upperMethod !== 'HEAD'
+          ? await bufferProxyRequestBody(body)
+          : body;
         let nextHeaders = headers;
         if (remoteUrl.protocol === 'http:' && Array.isArray(headers)) {
           nextHeaders = headers.filter(([k]) => String(k || '').toLowerCase() !== 'connection');
@@ -3790,76 +3787,110 @@ function colorForHost(url) {
 // 标签栏渲染（含拖拽排序与中键关闭）
 // ---------------------------------------------------------------------------
 let draggingTabId = null;
+let renderedTabStripToken = null;
+
+function clearTabDrag() {
+  if (!draggingTabId) return;
+  draggingTabId = null;
+  document.getElementById('tabStrip').querySelectorAll('.tab-item').forEach((item) =>
+    item.classList.remove('dragging', 'drop-before', 'drop-after')
+  );
+}
+
+function createTabItem(tabId) {
+  const el = document.createElement('div');
+  el.className = 'tab-item';
+  el.draggable = true;
+  el.dataset.tabId = tabId;
+  el.addEventListener('click', (e) => {
+    const sleepButton = e.target.closest('.tab-sleep-btn');
+    if (sleepButton) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleTabSleep(tabId);
+      return;
+    }
+    if (e.target.closest('.tab-close')) {
+      closeTab(tabId, e);
+      return;
+    }
+    switchTab(tabId);
+  });
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openTabContextMenu(tabId, e.clientX, e.clientY);
+  });
+  el.addEventListener('auxclick', (e) => {
+    if (e.button === 1) closeTab(tabId, e);
+  });
+  el.addEventListener('dragstart', (e) => {
+    draggingTabId = tabId;
+    el.classList.add('dragging');
+    try {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', tabId);
+    } catch {}
+  });
+  el.addEventListener('dragend', clearTabDrag);
+  el.addEventListener('dragover', (e) => {
+    if (!draggingTabId || draggingTabId === tabId) return;
+    e.preventDefault();
+    const rect = el.getBoundingClientRect();
+    const after = e.clientX > rect.left + rect.width / 2;
+    el.classList.toggle('drop-after', after);
+    el.classList.toggle('drop-before', !after);
+  });
+  el.addEventListener('dragleave', () => {
+    el.classList.remove('drop-before', 'drop-after');
+  });
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (!draggingTabId || draggingTabId === tabId) return;
+    const rect = el.getBoundingClientRect();
+    const after = e.clientX > rect.left + rect.width / 2;
+    reorderTab(draggingTabId, tabId, after);
+  });
+  return el;
+}
 
 function renderTabStrip() {
   const strip = document.getElementById('tabStrip');
-  const newBtn = document.getElementById('newTabBtn');
-  strip.querySelectorAll('.tab-item').forEach((n) => n.remove());
+  const tokenChanged = renderedTabStripToken !== auroraToken;
+  const existingItems = new Map(
+    Array.from(strip.querySelectorAll('.tab-item'), (item) => [item.dataset.tabId, item])
+  );
+  const orderedItems = state.tabs.map((tab) => {
+    const el = existingItems.get(tab.id) || createTabItem(tab.id);
+    existingItems.delete(tab.id);
+    const active = tab.id === state.activeTabId;
+    el.classList.toggle('active', active);
 
-  state.tabs.forEach((tab) => {
-    const el = document.createElement('div');
-    el.className = `tab-item ${tab.id === state.activeTabId ? 'active' : ''}`;
-    el.draggable = true;
-    el.dataset.tabId = tab.id;
-    el.title = tab.url === 'fn://newtab' ? tab.title : `${tab.title}\n${tab.url}`;
+    const previous = el.__auroraTabState;
+    const { url, title, loading, sleeping } = tab;
+    if (!tokenChanged && previous && previous.url === url && previous.title === title && previous.loading === loading &&
+        previous.sleeping === sleeping && previous.active === active) {
+      return el;
+    }
+    el.__auroraTabState = { url, title, loading, sleeping, active };
+    el.title = url === 'fn://newtab' ? title : `${title}\n${url}`;
     el.innerHTML = `
       <span class="tab-fav">${tabFavHtml(tab)}</span>
       <span class="tab-title">${escapeHtml(tab.title)}</span>
-      ${tab.url !== 'fn://newtab' ? `<button type="button" class="tab-sleep-btn" title="${tab.sleeping ? '点击恢复标签页' : tab.id === state.activeTabId ? '当前标签页无法休眠' : '休眠标签页'}" aria-label="${tab.sleeping ? '恢复标签页' : '休眠标签页'}" ${tab.id === state.activeTabId && !tab.sleeping ? 'disabled' : ''}>${tab.sleeping ? '↻' : 'Zz'}</button>` : ''}
+      ${tab.url !== 'fn://newtab' ? `<button type="button" class="tab-sleep-btn" title="${tab.sleeping ? '点击恢复标签页' : active ? '当前标签页无法休眠' : '休眠标签页'}" aria-label="${tab.sleeping ? '恢复标签页' : '休眠标签页'}" ${active && !tab.sleeping ? 'disabled' : ''}>${tab.sleeping ? '↻' : 'Zz'}</button>` : ''}
       <button class="tab-close" title="关闭 (Ctrl+W)">×</button>
     `;
-    el.addEventListener('click', () => switchTab(tab.id));
-    const sleepButton = el.querySelector('.tab-sleep-btn');
-    if (sleepButton) sleepButton.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleTabSleep(tab.id);
-    });
-    el.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      openTabContextMenu(tab.id, e.clientX, e.clientY);
-    });
-    el.addEventListener('auxclick', (e) => {
-      if (e.button === 1) closeTab(tab.id, e);
-    });
-    el.querySelector('.tab-close').addEventListener('click', (e) => closeTab(tab.id, e));
-
-    el.addEventListener('dragstart', (e) => {
-      draggingTabId = tab.id;
-      el.classList.add('dragging');
-      try {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', tab.id);
-      } catch {}
-    });
-    el.addEventListener('dragend', () => {
-      draggingTabId = null;
-      strip.querySelectorAll('.tab-item').forEach((n) =>
-        n.classList.remove('dragging', 'drop-before', 'drop-after')
-      );
-    });
-    el.addEventListener('dragover', (e) => {
-      if (!draggingTabId || draggingTabId === tab.id) return;
-      e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const after = e.clientX > rect.left + rect.width / 2;
-      el.classList.toggle('drop-after', after);
-      el.classList.toggle('drop-before', !after);
-    });
-    el.addEventListener('dragleave', () => {
-      el.classList.remove('drop-before', 'drop-after');
-    });
-    el.addEventListener('drop', (e) => {
-      e.preventDefault();
-      if (!draggingTabId || draggingTabId === tab.id) return;
-      const rect = el.getBoundingClientRect();
-      const after = e.clientX > rect.left + rect.width / 2;
-      reorderTab(draggingTabId, tab.id, after);
-    });
-
-    strip.insertBefore(el, newBtn);
+    return el;
   });
+
+  // 先移除已关闭的标签，再按需调整顺序，避免移动相邻节点。
+  if (existingItems.has(draggingTabId)) clearTabDrag();
+  existingItems.forEach((item) => item.remove());
+  orderedItems.forEach((item, index) => {
+    const current = strip.children[index];
+    if (current !== item) strip.insertBefore(item, current);
+  });
+  renderedTabStripToken = auroraToken;
 }
 
 function reorderTab(dragId, targetId, after) {
@@ -3873,7 +3904,7 @@ function reorderTab(dragId, targetId, after) {
     if (after) to += 1;
     state.tabs.splice(to, 0, moved);
   }
-  draggingTabId = null;
+  clearTabDrag();
   renderTabStrip();
 }
 
@@ -3921,7 +3952,7 @@ function renderBookmarkBar() {
     const chip = document.createElement('div');
     chip.className = 'bm-chip';
     chip.title = bm.url;
-    chip.innerHTML = `<span class="bm-dot" style="background:${bm.color || '#165DFF'}"></span><span>${escapeHtml(bm.title)}</span>`;
+    chip.innerHTML = `<span class="bm-dot" style="background:${safeBookmarkColor(bm.color)}"></span><span>${escapeHtml(bm.title)}</span>`;
     chip.onclick = () => {
       const tab = getActiveTab();
       if (tab) navigateTab(tab.id, bm.url);
@@ -4037,7 +4068,7 @@ function renderNewTabPage(pane, tabId) {
           : escapeHtml(b.title.slice(0, 1));
         return `
       <div class="site-card" data-url="${escapeHtml(b.url)}">
-        <div class="site-avatar" style="background:${b.color || '#165DFF'}">${avatarInner}</div>
+        <div class="site-avatar" style="background:${safeBookmarkColor(b.color)}">${avatarInner}</div>
         <div class="site-meta">
           <div class="site-name">${escapeHtml(b.title)}</div>
           <div class="site-url">${escapeHtml(b.url)}</div>
@@ -4181,6 +4212,10 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function safeBookmarkColor(color) {
+  return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#165DFF';
 }
 
 // ---------------------------------------------------------------------------
@@ -4351,7 +4386,7 @@ async function renderSidebarPanel() {
       .map(
         (b) => `
       <div class="side-row" data-url="${escapeHtml(b.url)}">
-        <span class="bm-dot" style="background:${b.color || '#165DFF'}"></span>
+        <span class="bm-dot" style="background:${safeBookmarkColor(b.color)}"></span>
         <div class="side-main">
           <div class="side-title">${escapeHtml(b.title)}</div>
           <div class="side-sub">${escapeHtml(b.category || '')} · ${escapeHtml(b.url)}</div>

@@ -228,6 +228,29 @@ test('real API handler denies sandbox/foreign calls and accepts authenticated sa
     assert.equal(JSON.parse(malformed.body).authenticated, false);
 });
 
+test('bookmark writes reject unsafe colors before persisting markup values', async t => {
+    const app = loadApp(t);
+    const server = http.createServer(app.requestHandler);
+    const origin = await listen(server);
+    t.after(() => close(server));
+
+    const malicious = await request(origin + '/api/bookmarks', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'Injected', url: 'https://example.test/', color: '#fff" onmouseover="alert(1)' })
+    });
+    assert.equal(malicious.status, 201);
+    assert.equal(JSON.parse(malicious.body).color, '#165DFF');
+
+    const valid = await request(origin + '/api/bookmarks', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'Valid', url: 'https://example.test/valid', color: '#aBc123' })
+    });
+    assert.equal(valid.status, 201);
+    assert.equal(JSON.parse(valid.body).color, '#aBc123');
+    const stored = JSON.parse(fs.readFileSync(path.join(app.fixture, 'bookmarks.json'), 'utf8'));
+    assert.deepEqual(stored.slice(-2).map((item) => item.color), ['#165DFF', '#aBc123']);
+});
+
 test('failed settings persistence does not activate an unpersisted password', async t => {
     const app = loadApp(t, '', { storage: { writeJson() { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); } } });
     const server = http.createServer(app.requestHandler);
@@ -452,6 +475,245 @@ test('transport-fetch enforces private network SSRF guard and rejects malformed 
     const badProto = await postEnvelope({ url: 'file:///etc/passwd', method: 'GET', headers: [] });
     assert.equal(badProto.status, 400);
     assert.equal(JSON.parse(badProto.buf.toString('utf8')).code, 'UNSUPPORTED_PROTOCOL');
+});
+
+test('transport-fetch returns 413 and drains oversized requests without opening an upstream connection', async t => {
+    let resolutionCalls = 0;
+    const handler = createTransportFetchHandler({
+        allowPrivateNetworkProxy: true,
+        maxMetaBytes: 256,
+        maxRequestBodyBytes: 16,
+        resolveTarget: async () => {
+            resolutionCalls += 1;
+            throw new Error('must not resolve an oversized request');
+        }
+    });
+    const server = http.createServer((req, res) => handler(req, res));
+    const origin = await listen(server);
+    t.after(() => close(server));
+    const meta = encodeMetaFrame({ url: 'http://example.test/', method: 'POST', headers: [] });
+    const frame = Buffer.concat([meta, Buffer.alloc(300)]);
+
+    const result = await request(origin + '/api/transport-fetch', {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream', 'content-length': String(frame.length) },
+        body: frame
+    });
+    assert.equal(result.status, 413);
+    assert.equal(JSON.parse(result.body).code, 'PAYLOAD_TOO_LARGE');
+
+    for (const body of [frame, Buffer.concat([meta, Buffer.alloc(17)])]) {
+        const chunked = await request(origin + '/api/transport-fetch', {
+            method: 'POST',
+            headers: { 'transfer-encoding': 'chunked' },
+            body
+        });
+        assert.equal(chunked.status, 413);
+        assert.equal(JSON.parse(chunked.body).code, 'PAYLOAD_TOO_LARGE');
+    }
+    assert.equal(resolutionCalls, 0);
+});
+
+test('transport-fetch releases declared-body reservations after an incomplete upload times out', async t => {
+    const frame = encodeMetaFrame({ url: 'file:///ignored', method: 'GET', headers: [] });
+    const handler = createTransportFetchHandler({
+        maxMetaBytes: 256,
+        maxRequestBodyBytes: 16,
+        maxBufferedRequestBytes: frame.length,
+        requestBodyTimeoutMs: 150,
+        requestBodyIdleTimeoutMs: 50
+    });
+    const server = http.createServer((req, res) => handler(req, res));
+    const origin = await listen(server);
+    t.after(() => close(server));
+
+    const sendPartialUpload = (trickle) => new Promise((resolve, reject) => {
+        let interval;
+        const client = http.request(origin + '/api/transport-fetch', {
+            method: 'POST',
+            headers: { 'content-length': String(frame.length) }
+        }, (res) => {
+            const chunks = [];
+            res.on('data', chunk => chunks.push(chunk));
+            res.on('error', reject);
+            res.on('end', () => {
+                clearInterval(interval);
+                resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') });
+            });
+        });
+        client.on('error', (err) => {
+            clearInterval(interval);
+            reject(err);
+        });
+        client.once('response', () => clearInterval(interval));
+        client.setTimeout(2000, () => client.destroy(new Error('timed-out upload response stalled')));
+        if (trickle) {
+            interval = setInterval(() => client.write(Buffer.alloc(1)), 10);
+        } else {
+            client.write(frame.subarray(0, 2));
+        }
+    });
+    for (const result of [await sendPartialUpload(false), await sendPartialUpload(true)]) {
+        assert.equal(result.status, 408);
+        assert.equal(JSON.parse(result.body).code, 'REQUEST_BODY_TIMEOUT');
+        assert.equal(result.headers.connection, 'close');
+    }
+
+    const recovered = await request(origin + '/api/transport-fetch', {
+        method: 'POST',
+        headers: { 'content-length': String(frame.length) },
+        body: frame
+    });
+    assert.equal(recovered.status, 400);
+    assert.equal(JSON.parse(recovered.body).code, 'UNSUPPORTED_PROTOCOL');
+});
+
+test('transport-fetch accounts for chunked-envelope copies and releases concurrent reservations', { timeout: 3000 }, async t => {
+    const frame = encodeMetaFrame({ url: 'file:///ignored', method: 'GET', headers: [] });
+    const handler = createTransportFetchHandler({
+        maxMetaBytes: 256,
+        maxRequestBodyBytes: 16,
+        maxBufferedRequestBytes: frame.length * 2,
+        requestBodyTimeoutMs: 1000
+    });
+    let pendingRequest;
+    let pendingDataReceived;
+    const receivedFirstChunk = new Promise(resolve => { pendingDataReceived = resolve; });
+    const server = http.createServer((req, res) => {
+        if (req.headers['x-buffer-test'] === 'pending') {
+            pendingRequest = req;
+            req.once('data', pendingDataReceived);
+        }
+        handler(req, res);
+    });
+    const origin = await listen(server);
+    t.after(() => close(server));
+
+    const pendingClient = http.request(origin + '/api/transport-fetch', {
+        method: 'POST',
+        headers: { 'x-buffer-test': 'pending' }
+    });
+    pendingClient.on('error', () => {});
+    pendingClient.write(frame);
+    await receivedFirstChunk;
+
+    const declared = await request(origin + '/api/transport-fetch', {
+        method: 'POST',
+        headers: { 'content-length': String(frame.length + 1) },
+        body: Buffer.concat([frame, Buffer.alloc(1)])
+    });
+    assert.equal(declared.status, 503);
+    assert.equal(JSON.parse(declared.body).code, 'BUFFER_LIMIT');
+
+    const overBudget = await request(origin + '/api/transport-fetch', {
+        method: 'POST',
+        headers: { 'transfer-encoding': 'chunked' },
+        body: frame
+    });
+    assert.equal(overBudget.status, 503);
+    assert.equal(JSON.parse(overBudget.body).code, 'BUFFER_LIMIT');
+
+    const pendingAborted = new Promise(resolve => pendingRequest.once('aborted', resolve));
+    pendingClient.destroy();
+    await pendingAborted;
+
+    const recovered = await request(origin + '/api/transport-fetch', {
+        method: 'POST',
+        headers: { 'transfer-encoding': 'chunked' },
+        body: frame
+    });
+    assert.equal(recovered.status, 400);
+    assert.equal(JSON.parse(recovered.body).code, 'UNSUPPORTED_PROTOCOL');
+});
+
+test('transport-fetch frees the upload budget while an upstream response is still streaming', { timeout: 3000 }, async t => {
+    let firstResponse;
+    const payload = Buffer.from('upload');
+    const upstream = http.createServer((req, res) => {
+        const chunks = [];
+        req.on('data', chunk => chunks.push(chunk));
+        req.on('end', () => {
+            assert.deepEqual(Buffer.concat(chunks), payload);
+            if (!firstResponse) {
+                firstResponse = res;
+                res.write('still streaming');
+            } else {
+                res.end('second');
+            }
+        });
+    });
+    const target = await listen(upstream);
+    const frame = Buffer.concat([encodeMetaFrame({ url: target, method: 'POST' }), payload]);
+    const server = http.createServer(createTransportFetchHandler({
+        allowPrivateNetworkProxy: true, maxBufferedRequestBytes: frame.length
+    }));
+    const origin = await listen(server);
+    t.after(async () => { await close(server); await close(upstream); });
+    const url = origin + '/api/transport-fetch';
+    const options = { method: 'POST', headers: { 'content-length': frame.length } };
+    const first = await new Promise((resolve, reject) => {
+        http.request(url, options, resolve).on('error', reject).end(frame);
+    });
+    assert.equal(first.statusCode, 200);
+    first.resume();
+    const second = await request(url, { ...options, body: frame });
+    firstResponse.end();
+    assert.equal(second.status, 200);
+    assert.match(second.body, /second$/);
+});
+
+test('transport-fetch releases the reservation if the client leaves during DNS resolution', { timeout: 3000 }, async t => {
+    const frame = encodeMetaFrame({ url: 'http://pending.test/', method: 'GET' });
+    let startLookup;
+    const lookupStarted = new Promise(resolve => { startLookup = resolve; });
+    const handler = createTransportFetchHandler({
+        maxBufferedRequestBytes: frame.length,
+        resolveTarget() {
+            startLookup();
+            return new Promise(() => {});
+        }
+    });
+    let finishRequest;
+    const finished = new Promise(resolve => { finishRequest = resolve; });
+    const server = http.createServer((req, res) => handler(req, res).then(finishRequest));
+    const origin = await listen(server);
+    t.after(() => close(server));
+
+    const url = origin + '/api/transport-fetch';
+    const client = http.request(url, { method: 'POST', headers: { 'content-length': frame.length } });
+    client.on('error', () => {});
+    client.end(frame);
+    await lookupStarted;
+    client.destroy();
+    await finished;
+
+    const retry = await request(url, { method: 'POST', body: Buffer.alloc(frame.length) });
+    assert.equal(retry.status, 400);
+    assert.equal(JSON.parse(retry.body).code, 'INVALID_ENVELOPE');
+});
+
+test('transport-fetch closes a pending upstream request when the client disconnects', { timeout: 3000 }, async t => {
+    let upstreamStarted;
+    const started = new Promise((resolve) => { upstreamStarted = resolve; });
+    let upstreamClosed;
+    const closed = new Promise((resolve) => { upstreamClosed = resolve; });
+    const upstream = http.createServer((_req, res) => {
+        res.once('close', upstreamClosed);
+        upstreamStarted();
+    });
+    const target = await listen(upstream);
+    const handler = createTransportFetchHandler({ allowPrivateNetworkProxy: true, timeoutMs: 5000 });
+    const server = http.createServer((req, res) => handler(req, res));
+    const origin = await listen(server);
+    t.after(async () => { await close(server); await close(upstream); });
+
+    const frame = encodeMetaFrame({ url: target, method: 'GET', headers: [] });
+    const client = http.request(`${origin}/api/transport-fetch`, { method: 'POST', headers: { 'content-length': frame.length } });
+    client.on('error', () => {});
+    client.end(frame);
+    await started;
+    client.destroy();
+    await closed;
 });
 
 test('transport-fetch handles >24KB response headers, preserves multi-Set-Cookie/302, decompresses gzip, and forwards POST body', async t => {

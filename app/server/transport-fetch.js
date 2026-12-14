@@ -9,6 +9,8 @@ const { resolveTargetAddresses } = require('./network-policy');
 
 const MAX_META_BYTES = 1024 * 1024;
 const MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
+// 允许两个完整请求帧，或一个分块请求及其合并时的临时副本。
+const MAX_BUFFERED_REQUEST_BYTES = 2 * (4 + MAX_META_BYTES + MAX_REQUEST_BODY_BYTES);
 const MAX_UPSTREAM_HEADER_SIZE = 256 * 1024;
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 const VALID_METHOD_RE = /^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$/;
@@ -35,7 +37,7 @@ const STRIP_RESPONSE_HEADERS = new Set([
 ]);
 
 function sendJsonError(res, status, error, code) {
-    if (res.headersSent) return;
+    if (res.headersSent || res.destroyed) return;
     res.writeHead(status, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store'
@@ -43,56 +45,104 @@ function sendJsonError(res, status, error, code) {
     res.end(JSON.stringify({ error, code }));
 }
 
-function readBinaryEnvelope(req, { maxMetaBytes = MAX_META_BYTES, maxBodyBytes = MAX_REQUEST_BODY_BYTES } = {}) {
+function readRequestBuffer(req, maxBytes, timeoutMs, idleTimeoutMs, reserve) {
     return new Promise((resolve, reject) => {
+        const declaredLength = req.headers['content-length'] === undefined ? null : Number(req.headers['content-length']);
         const chunks = [];
         let totalBytes = 0;
-        let settled = false;
+        let inputBuffer = null;
+        let deadlineTimer;
+        let idleTimer;
+
+        const cleanup = () => {
+            clearTimeout(deadlineTimer);
+            clearTimeout(idleTimer);
+            req.off('data', onData);
+            req.off('error', onError);
+            req.off('aborted', onAborted);
+            req.off('end', onEnd);
+        };
         const fail = (status, code, message) => {
-            if (settled) return;
-            settled = true;
-            const err = new Error(message);
-            err.status = status;
-            err.code = code;
-            reject(err);
+            cleanup();
+            reject(Object.assign(new Error(message), { status, code }));
+        };
+        const tooLarge = () => fail(413, 'PAYLOAD_TOO_LARGE', '请求体超过限制');
+        const busy = () => fail(503, 'BUFFER_LIMIT', '请求缓冲区暂时繁忙');
+        const invalidLength = () => fail(400, 'INVALID_ENVELOPE', '请求长度与 Content-Length 不一致');
+        const requestTimedOut = () => fail(408, 'REQUEST_BODY_TIMEOUT', '请求体接收超时');
+        const refreshIdleTimer = () => {
+            if (idleTimeoutMs <= 0) return;
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(requestTimedOut, idleTimeoutMs);
+        };
+        const onData = (chunk) => {
+            refreshIdleTimer();
+            const nextBytes = totalBytes + chunk.length;
+            if (nextBytes > maxBytes) return tooLarge();
+            if (inputBuffer) {
+                if (nextBytes > inputBuffer.length) return invalidLength();
+                chunk.copy(inputBuffer, totalBytes);
+            } else {
+                if (!reserve(nextBytes)) return busy();
+                chunks.push(chunk);
+            }
+            totalBytes = nextBytes;
+        };
+        const onError = (err) => fail(400, 'READ_ERROR', err.message || '读取请求失败');
+        const onAborted = () => fail(499, 'CLIENT_ABORTED', '客户端已取消请求');
+        const onEnd = () => {
+            if (inputBuffer && totalBytes !== inputBuffer.length) return invalidLength();
+            if (!inputBuffer) {
+                if (!reserve(2 * totalBytes)) return busy();
+                try {
+                    inputBuffer = Buffer.concat(chunks, totalBytes);
+                } catch {
+                    return busy();
+                }
+                chunks.length = 0;
+                reserve(totalBytes);
+            }
+            cleanup();
+            resolve(inputBuffer);
         };
 
-        req.on('data', (chunk) => {
-            if (settled) return;
-            totalBytes += chunk.length;
-            if (totalBytes > 4 + maxMetaBytes + maxBodyBytes) {
-                fail(413, 'PAYLOAD_TOO_LARGE', '请求体过大');
-                req.destroy();
-                return;
-            }
-            chunks.push(chunk);
-        });
-        req.on('error', (err) => fail(400, 'READ_ERROR', err.message || '读取请求失败'));
-        req.on('aborted', () => fail(499, 'CLIENT_ABORTED', '客户端已取消请求'));
-        req.on('end', () => {
-            if (settled) return;
-            const buf = Buffer.concat(chunks, totalBytes);
-            if (buf.length < 4) {
-                return fail(400, 'INVALID_ENVELOPE', '缺少请求头帧');
-            }
-            const metaLen = buf.readUInt32BE(0);
-            if (metaLen <= 0 || metaLen > maxMetaBytes || buf.length < 4 + metaLen) {
-                return fail(400, 'INVALID_ENVELOPE', '请求元信息格式无效');
-            }
-            let meta;
+        if (declaredLength !== null) {
+            if (declaredLength > maxBytes) return tooLarge();
+            if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) return invalidLength();
+            if (!reserve(declaredLength)) return busy();
             try {
-                meta = JSON.parse(buf.subarray(4, 4 + metaLen).toString('utf8'));
+                inputBuffer = Buffer.allocUnsafe(declaredLength);
             } catch {
-                return fail(400, 'INVALID_META_JSON', '请求元信息 JSON 解析失败');
+                return busy();
             }
-            const body = buf.subarray(4 + metaLen);
-            if (body.length > maxBodyBytes) {
-                return fail(413, 'PAYLOAD_TOO_LARGE', '请求体超过限制');
-            }
-            settled = true;
-            resolve({ meta, body });
-        });
+        }
+        if (timeoutMs > 0) deadlineTimer = setTimeout(requestTimedOut, timeoutMs);
+        refreshIdleTimer();
+        req.on('data', onData);
+        req.once('error', onError);
+        req.once('aborted', onAborted);
+        req.once('end', onEnd);
     });
+}
+
+function decodeEnvelope(buf, maxMetaBytes, maxBodyBytes) {
+    if (buf.length < 4) {
+        throw Object.assign(new Error('缺少请求头帧'), { code: 'INVALID_ENVELOPE' });
+    }
+    const metaLen = buf.readUInt32BE(0);
+    if (metaLen === 0 || metaLen > maxMetaBytes || buf.length < 4 + metaLen) {
+        throw Object.assign(new Error('请求元信息格式无效'), { code: 'INVALID_ENVELOPE' });
+    }
+    const body = buf.subarray(4 + metaLen);
+    if (body.length > maxBodyBytes) {
+        throw Object.assign(new Error('请求体超过限制'), { status: 413, code: 'PAYLOAD_TOO_LARGE' });
+    }
+    try {
+        const meta = JSON.parse(buf.toString('utf8', 4, 4 + metaLen));
+        return { meta, body };
+    } catch {
+        throw Object.assign(new Error('请求元信息 JSON 解析失败'), { code: 'INVALID_META_JSON' });
+    }
 }
 
 function buildUpstreamHeaders(rawHeaders, parsedUrl, bodyLen, method) {
@@ -168,22 +218,56 @@ function encodeMetaFrame(meta) {
 function createTransportFetchHandler({
     timeoutMs = 25000,
     dnsTimeoutMs = 5000,
+    requestBodyTimeoutMs = 120_000,
+    requestBodyIdleTimeoutMs = 15_000,
+    maxBufferedRequestBytes = MAX_BUFFERED_REQUEST_BYTES,
+    maxMetaBytes = MAX_META_BYTES,
+    maxRequestBodyBytes = MAX_REQUEST_BODY_BYTES,
     allowPrivateNetworkProxy = false,
     resolveTarget = resolveTargetAddresses
 } = {}) {
+    const maxEnvelopeBytes = 4 + maxMetaBytes + maxRequestBodyBytes;
+    let bufferedRequestBytes = 0;
+
     return async function handleTransportFetch(req, res) {
         if (req.method !== 'POST') {
             return sendJsonError(res, 405, 'Method Not Allowed', 'METHOD_NOT_ALLOWED');
         }
 
+        let reservedBytes = 0;
+        const reserve = (bytes) => {
+            const nextTotal = bufferedRequestBytes - reservedBytes + bytes;
+            if (nextTotal > maxBufferedRequestBytes) return false;
+            bufferedRequestBytes = nextTotal;
+            reservedBytes = bytes;
+            return true;
+        };
+        const release = () => reserve(0);
         let envelope;
         try {
-            envelope = await readBinaryEnvelope(req);
+            const buffer = await readRequestBuffer(
+                req,
+                maxEnvelopeBytes,
+                requestBodyTimeoutMs,
+                requestBodyIdleTimeoutMs,
+                reserve
+            );
+            envelope = decodeEnvelope(buffer, maxMetaBytes, maxRequestBodyBytes);
         } catch (err) {
+            release();
+            if (req.aborted || res.destroyed) return;
+            if (!req.readableEnded) {
+                res.setHeader('Connection', 'close');
+                req.resume();
+            }
             return sendJsonError(res, err.status || 400, err.message || '请求解析失败', err.code || 'BAD_REQUEST');
         }
 
-        const { meta, body } = envelope;
+        return forwardEnvelope(req, res, envelope, release).finally(release);
+    };
+
+    async function forwardEnvelope(req, res, envelope, release) {
+        const { meta } = envelope;
         if (!meta || typeof meta !== 'object' || typeof meta.url !== 'string') {
             return sendJsonError(res, 400, '缺少目标地址', 'INVALID_URL');
         }
@@ -205,6 +289,7 @@ function createTransportFetchHandler({
 
         let targetResolution;
         let dnsTimer;
+        let responseCloseListener;
         try {
             targetResolution = await Promise.race([
                 resolveTarget(parsed.hostname, {
@@ -217,9 +302,14 @@ function createTransportFetchHandler({
                         () => reject(Object.assign(new Error('目标域名解析超时'), { code: 'TARGET_DNS_TIMEOUT' })),
                         dnsTimeoutMs
                     );
+                }),
+                new Promise((resolve) => {
+                    responseCloseListener = () => resolve(null);
+                    res.once('close', responseCloseListener);
                 })
             ]);
         } catch (err) {
+            if (res.destroyed) return;
             const privateTarget = err && err.code === 'PRIVATE_NETWORK_DISABLED';
             const timedOut = err && err.code === 'TARGET_DNS_TIMEOUT';
             return sendJsonError(
@@ -234,22 +324,25 @@ function createTransportFetchHandler({
             );
         } finally {
             clearTimeout(dnsTimer);
+            if (responseCloseListener) res.off('close', responseCloseListener);
         }
 
-        if (req.aborted || res.destroyed) return;
+        if (!targetResolution || req.aborted || res.destroyed) return;
 
         const isHttps = parsed.protocol === 'https:';
         const client = isHttps ? https : http;
-        const sendBody = method === 'GET' || method === 'HEAD' ? Buffer.alloc(0) : body;
-        const upstreamHeaders = buildUpstreamHeaders(meta.headers, parsed, sendBody.length, method);
+        const sendBody = method !== 'GET' && method !== 'HEAD' && envelope.body.length > 0;
+        const upstreamHeaders = buildUpstreamHeaders(meta.headers, parsed, sendBody ? envelope.body.length : 0, method);
 
         await new Promise((resolve) => {
-            let done = false;
             const finish = () => {
-                if (!done) {
-                    done = true;
-                    resolve();
-                }
+                clearTimeout(headerTimer);
+                res.off('close', abortUpstream);
+                resolve();
+            };
+            const abortUpstream = () => {
+                upstreamReq.destroy();
+                finish();
             };
 
             const requestOptions = {
@@ -293,25 +386,22 @@ function createTransportFetchHandler({
 
                 const stream = decompressor ? upstreamRes.pipe(decompressor) : upstreamRes;
                 const onStreamError = () => {
+                    upstreamReq.destroy();
                     if (!res.writableEnded) res.destroy();
                     finish();
                 };
                 upstreamRes.on('error', onStreamError);
                 if (decompressor) decompressor.on('error', onStreamError);
-                res.on('close', () => {
-                    upstreamReq.destroy();
-                    finish();
-                });
                 stream.on('end', finish);
                 stream.pipe(res);
             });
 
+            res.once('close', abortUpstream);
             const headerTimer = setTimeout(() => {
                 upstreamReq.destroy(Object.assign(new Error('上游响应超时'), { code: 'UPSTREAM_TIMEOUT' }));
             }, timeoutMs);
 
             upstreamReq.on('error', (err) => {
-                clearTimeout(headerTimer);
                 const timedOut = err && (err.code === 'UPSTREAM_TIMEOUT' || err.code === 'ETIMEDOUT');
                 if (!res.headersSent) {
                     sendJsonError(
@@ -326,20 +416,11 @@ function createTransportFetchHandler({
                 finish();
             });
 
-            req.on('close', () => {
-                if (!res.writableEnded) {
-                    clearTimeout(headerTimer);
-                    upstreamReq.destroy();
-                    finish();
-                }
-            });
-
-            if (sendBody.length > 0) {
-                upstreamReq.write(sendBody);
-            }
-            upstreamReq.end();
+            // 请求写完即可归还额度，响应流可能持续很久。
+            upstreamReq.end(sendBody ? envelope.body : null, release);
+            envelope.body = null;
         });
-    };
+    }
 }
 
 module.exports = {

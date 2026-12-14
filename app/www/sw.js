@@ -2,7 +2,7 @@
 // controller.sw.js 提供 $scramjetController.shouldRoute / route：
 // 命中 Scramjet 标签页前缀的请求会被转发给页面侧 Controller 处理，
 // 其余请求（外壳、API、轻量代理）一律放行给网络。
-importScripts('/controller/controller.sw.js');
+importScripts('/controller/controller.sw.js', '/proxy-request-body.js');
 
 const SCRAMJET_PREFIX = '/~/sj/';
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
@@ -107,7 +107,17 @@ async function routeProxyRequest(event) {
     //    修复 OpenWrt LuCI CGI 等依赖 CONTENT_LENGTH 的路由器/设备后台无法登录的问题。
     let nextBody = req.body;
     if (needsBodyBuffer) {
-        nextBody = await req.arrayBuffer();
+        try {
+            nextBody = await bufferProxyRequestBody(req.body);
+        } catch (error) {
+            if (error && error.code === 'REQUEST_BODY_TOO_LARGE') {
+                return sanitizeProxyResponse(new Response(error.message, {
+                    status: 413,
+                    headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+                }), req.destination);
+            }
+            throw error;
+        }
         modified = true;
     }
 

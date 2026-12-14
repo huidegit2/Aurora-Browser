@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '../app/www/index.html'), 'utf8');
 const source = html.slice(html.indexOf('<script>') + '<script>'.length, html.lastIndexOf('</script>'));
+const proxyBodySource = fs.readFileSync(path.join(__dirname, '../app/www/proxy-request-body.js'), 'utf8');
 
 // Execute the application's actual top-level functions; only browser/network leaf
 // dependencies are mocked. A column-zero declaration marks the next source block.
@@ -34,7 +35,6 @@ function harness(options = {}) {
   const intervals = new Map();
   const requests = [];
   let nextTimer = 0;
-  let renderCount = 0;
   let bookmarkRenders = 0;
   const scripts = [];
 
@@ -44,7 +44,8 @@ function harness(options = {}) {
     let id = '';
     let markup = '';
     const node = {
-      style: {}, children: [], attributes: {}, value: '', textContent: '', disabled: false,
+      style: {}, children: [], attributes: {}, dataset: {}, value: '', textContent: '', disabled: false,
+      markupWrites: 0, insertions: 0,
       classList: {
         add: (...names) => names.forEach((name) => classes.add(name)),
         remove: (...names) => names.forEach((name) => classes.delete(name)),
@@ -56,6 +57,14 @@ function harness(options = {}) {
         }
       },
       appendChild(child) { child.parentNode = node; node.children.push(child); return child; },
+      insertBefore(child, before) {
+        node.insertions += 1;
+        if (child.parentNode) child.parentNode.children = child.parentNode.children.filter((item) => item !== child);
+        child.parentNode = node;
+        const index = node.children.indexOf(before);
+        node.children.splice(index < 0 ? node.children.length : index, 0, child);
+        return child;
+      },
       remove() {
         for (const child of [...node.children]) child.remove();
         if (nodes.get(id) === node) nodes.delete(id);
@@ -69,13 +78,21 @@ function harness(options = {}) {
         listeners.get(name).add(callback);
       },
       removeEventListener(name, callback) { listeners.get(name)?.delete(callback); },
-      dispatch(name) { for (const callback of [...(listeners.get(name) || [])]) callback({}); },
+      dispatch(name, details = {}) {
+        const event = { target: node, preventDefault() {}, stopPropagation() {}, ...details };
+        for (const callback of [...(listeners.get(name) || [])]) callback(event);
+      },
       callbacks(name) { return [...(listeners.get(name) || [])]; },
       querySelector(selector) {
         if (selector.includes('.proxy-frame')) return node.children.find((child) => child.tagName === 'IFRAME') || null;
         return null;
       },
-      querySelectorAll() { return []; },
+      querySelectorAll(selector) {
+        if (selector === '.tab-item') return node.children.filter((child) => child.classList.contains('tab-item'));
+        return [];
+      },
+      closest(selector) { return node.classList.contains(selector.slice(1)) ? node : null; },
+      getBoundingClientRect() { return { left: 0, width: 100 }; },
       focus() {},
       blur() {},
       select() {}
@@ -85,11 +102,16 @@ function harness(options = {}) {
         get: () => id,
         set(value) { if (id) nodes.delete(id); id = value; if (id) nodes.set(id, node); }
       },
+      className: {
+        get: () => [...classes].join(' '),
+        set(value) { classes.clear(); String(value).split(/\s+/).filter(Boolean).forEach((name) => classes.add(name)); }
+      },
       innerHTML: {
         get: () => markup,
         set(value) {
           for (const child of [...node.children]) child.remove();
           markup = value;
+          node.markupWrites += 1;
           const iframe = /<iframe\b([^>]*)>/i.exec(value);
           if (iframe) {
             const frame = element();
@@ -122,7 +144,8 @@ function harness(options = {}) {
     'startupNotice', 'startupRetryBtn', 'viewportContainer', 'loadingBar', 'statusText',
     'urlInput', 'backBtn', 'forwardBtn', 'starBtn', 'omniboxLockBtn', 'engineBadge', 'menuEngineInfo',
     'diagCopyBtn', 'diagCopyStatus', 'privateNetworkProxyToggle', 'privateNetworkProxyStatus',
-    'tabSleepMinutesSelect', 'tabSleepStatus', 'body']) element(id);
+    'tabSleepMinutesSelect', 'tabSleepStatus', 'tabStrip', 'newTabBtn', 'body']) element(id);
+  nodes.get('tabStrip').appendChild(nodes.get('newTabBtn'));
   const document = {
     title: 'Aurora', activeElement: null,
     body: null,
@@ -134,7 +157,7 @@ function harness(options = {}) {
   };
   document.body = nodes.get('body');
   const context = vm.createContext({
-    URL, TextEncoder, TextDecoder, AbortController, document,
+    URL, TextEncoder, TextDecoder, AbortController, ArrayBuffer, Uint8Array, ReadableStream, document,
     location: { href: options.href || 'https://aurora.test/', origin: 'https://aurora.test', protocol: 'https:', host: 'aurora.test' },
     history: { replaceState(...args) { context.replacedUrl = args[2]; } },
     sessionStorage: options.storage || { getItem: () => null, setItem() {}, removeItem() {} },
@@ -153,7 +176,6 @@ function harness(options = {}) {
     },
     applyTheme() {}, applyZoom() {}, resetFindState() {}, syncZoomIndicators() {}, updateHttpsSection() {},
     updateEngineBadge() {}, renderSidebarPanel() {}, installFramePopupGuards() {},
-    renderTabStrip() { renderCount++; },
     renderBookmarkBar() { bookmarkRenders++; },
     renderNewTabPage(pane, tabId) { pane.innerHTML = `newtab:${tabId}`; },
     resolveUserInput: (input) => input,
@@ -165,6 +187,7 @@ function harness(options = {}) {
   context.state = vm.runInContext('state', context);
   context.state.startup.authenticated = options.authenticated !== false;
   vm.runInContext('let latestDiagnostics = [];', context);
+  vm.runInContext('const HOST_COLORS = ["#165DFF", "#00B42A"]; let draggingTabId = null; let renderedTabStripToken = null;', context);
   vm.runInContext(source.slice(source.indexOf("let auroraToken = ''"), source.indexOf('function authHeaders')), context);
   vm.runInContext('const scriptLoads = new Map(); const closedTabUrls = [];', context);
   const names = ['authHeaders', 'withToken', 'withTimeout', 'fetchJson', 'setStartupIssue', 'loadScriptTag',
@@ -172,6 +195,8 @@ function harness(options = {}) {
     'watchTabFrame', 'navigateWithScramjet', 'navigateWithLite', 'createTab', 'closeTab', 'switchTab',
     'getActiveTab', 'navigateTab', 'syncLoadingIndicator', 'showLoading', 'syncToolbarWithActiveTab',
     'loadBookmarks', 'refreshHistoryCache', 'ensureAuthenticated', 'refreshNewTabPages',
+    'safeBookmarkColor', 'tabFavHtml', 'colorForHost', 'faviconUrlFor', 'escapeHtml',
+    'renderTabStrip', 'createTabItem', 'reorderTab', 'clearTabDrag',
     'clearTabSleepTimer', 'tabHasActiveMedia', 'sleepTab', 'wakeTab', 'toggleTabSleep', 'scheduleBackgroundTabSleep',
     'refreshBackgroundTabSleepTimers', 'updatePrivateNetworkProxyControl', 'togglePrivateNetworkProxy', 'setTabSleepMinutes',
     'loadStartupStatus', 'loadStartupSettings', 'init', 'onFrameNavigationMessage',
@@ -191,7 +216,7 @@ function harness(options = {}) {
     for (const [id, timer] of due) { timers.delete(id); timer.callback(); }
   }
   return { context, state: context.state, nodes, timers, intervals, requests, scripts, addTab, fire,
-    get renderCount() { return renderCount; }, get bookmarkRenders() { return bookmarkRenders; } };
+    get bookmarkRenders() { return bookmarkRenders; } };
 }
 
 function installKernel(h, options = {}) {
@@ -276,10 +301,16 @@ test('visible tab sleep action sleeps a background tab and restores it on the wa
   a.pane.innerHTML = '<iframe class="proxy-frame" id="frame-a"></iframe>';
   h.addTab('b');
 
-  assert.match(source, /class="tab-sleep-btn"/);
-  assert.equal(h.context.toggleTabSleep('a'), true);
+  h.context.renderTabStrip();
+  const item = h.nodes.get('tabStrip').children[0];
+  const button = h.context.document.createElement('button');
+  button.className = 'tab-sleep-btn';
+  assert.match(item.innerHTML, /class="tab-sleep-btn"/);
+  item.dispatch('click', { target: button });
   assert.equal(a.tab.sleeping, true);
-  assert.equal(h.context.toggleTabSleep('a'), true);
+  assert.equal(h.state.activeTabId, 'b');
+  assert.match(item.innerHTML, /恢复标签页/);
+  item.dispatch('click', { target: button });
   await flush();
   assert.equal(h.state.activeTabId, 'a');
   assert.equal(a.tab.sleeping, false);
@@ -298,6 +329,173 @@ test('automatic tab sleep leaves active media and the active tab untouched', () 
 
 test('complete inline application script parses', () => {
   assert.doesNotThrow(() => new vm.Script(source));
+});
+
+test('shared proxy body buffering counts encoded text, limits streams and rejects unknown body sizes', async () => {
+  const ctx = vm.createContext({ URLSearchParams, TextEncoder, Uint8Array, ArrayBuffer, ReadableStream, Blob });
+  vm.runInContext(proxyBodySource, ctx);
+
+  const accepted = await ctx.bufferProxyRequestBody(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); controller.close(); }
+  }), 3);
+  assert.deepEqual(Array.from(new Uint8Array(accepted)), [1, 2, 3]);
+  const text = await ctx.bufferProxyRequestBody('你', 3);
+  assert.equal(text, '你');
+  await assert.rejects(ctx.bufferProxyRequestBody('你', 2), { code: 'REQUEST_BODY_TOO_LARGE' });
+  const params = new URLSearchParams({ q: '你' });
+  const encodedSize = new TextEncoder().encode(params.toString()).byteLength;
+  assert.strictEqual(await ctx.bufferProxyRequestBody(params, encodedSize), params);
+  assert.strictEqual(await ctx.bufferProxyRequestBody(new Blob(['post body']), 9).then(async body => new Blob([body]).text()), 'post body');
+  await assert.rejects(ctx.bufferProxyRequestBody({}, 10), { code: 'UNSUPPORTED_REQUEST_BODY' });
+
+  let cancelled = false;
+  const oversized = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array([1, 2, 3, 4])); },
+    cancel() { cancelled = true; }
+  });
+  await assert.rejects(ctx.bufferProxyRequestBody(oversized, 3), { code: 'REQUEST_BODY_TOO_LARGE' });
+  assert.equal(cancelled, true);
+  assert.equal(oversized.locked, false);
+});
+
+test('bookmark colors accept only six-digit hex values', async () => {
+  const h = harness();
+  for (const name of ['renderBookmarkBar', 'getHeroEngineMeta', 'formatHeroDate', 'renderNewTabPage', 'renderSidebarPanel']) {
+    vm.runInContext(applicationFunction(name), h.context);
+  }
+  for (const id of ['bookmarkBar', 'sidebarBody', 'heroInput-home', 'heroGo-home', 'heroEngineBtn-home', 'heroEngineMenu-home']) {
+    h.context.document.createElement('div').id = id;
+  }
+  const { pane } = h.addTab('home', 'fn://newtab');
+  h.state.bookmarks = [
+    { id: 'old', title: 'Legacy', url: 'https://old.test/', color: '#fff" data-legacy-color="invalid' },
+    { id: 'valid', title: 'Valid', url: 'https://valid.test/', color: '#aBc123' },
+    { id: 'named', title: 'Named', url: 'https://named.test/', color: 'red' }
+  ];
+  h.state.ui.sidebarPanel = 'bookmarks';
+  h.context.renderBookmarkBar();
+  h.context.renderNewTabPage(pane, 'home');
+  await h.context.renderSidebarPanel();
+
+  const views = {
+    bar: h.nodes.get('bookmarkBar').children.map((chip) => chip.innerHTML).join(''),
+    home: pane.innerHTML,
+    sidebar: h.nodes.get('sidebarBody').innerHTML
+  };
+  for (const [view, markup] of Object.entries(views)) {
+    const colors = Array.from(markup.matchAll(/class="(?:bm-dot|site-avatar)" style="background:([^"]+)"/g), (match) => match[1]);
+    assert.deepEqual(colors, ['#165DFF', '#aBc123', '#165DFF'], view);
+    assert.doesNotMatch(markup, /data-legacy-color/, view);
+  }
+});
+
+test('renderTabStrip preserves tab nodes and listeners across status updates', () => {
+  const h = harness();
+  const iconRequests = [];
+  h.context.faviconUrlFor = (url) => { iconRequests.push(url); return null; };
+  h.addTab('a', 'https://a.test/');
+  h.addTab('b', 'https://b.test/');
+  h.context.renderTabStrip();
+
+  const strip = h.nodes.get('tabStrip');
+  const initialItems = strip.querySelectorAll('.tab-item');
+  const initialWrites = initialItems.map((item) => item.markupWrites);
+  const initialListeners = initialItems.map((item) => item.callbacks('click').length);
+  assert.equal(initialItems.length, 2);
+  assert.equal(strip.insertions, 2);
+
+  h.context.renderTabStrip();
+  const updatedItems = strip.querySelectorAll('.tab-item');
+  assert.strictEqual(updatedItems[0], initialItems[0]);
+  assert.strictEqual(updatedItems[1], initialItems[1]);
+  assert.deepEqual(updatedItems.map((item) => item.markupWrites), initialWrites);
+  assert.deepEqual(updatedItems.map((item) => item.callbacks('click').length), initialListeners);
+  assert.equal(strip.insertions, 2);
+  assert.deepEqual(iconRequests, ['https://a.test/', 'https://b.test/']);
+
+  h.state.tabs[0].title = 'Updated title';
+  h.context.renderTabStrip();
+  assert.strictEqual(strip.querySelectorAll('.tab-item')[0], initialItems[0]);
+  assert.equal(initialItems[0].markupWrites, initialWrites[0] + 1);
+  assert.equal(initialItems[1].markupWrites, initialWrites[1]);
+  assert.equal(strip.insertions, 2);
+  assert.deepEqual(iconRequests, ['https://a.test/', 'https://b.test/', 'https://a.test/']);
+});
+
+test('renderTabStrip refreshes favicon URLs when the access token changes', () => {
+  const h = harness();
+  const iconRequests = [];
+  h.context.faviconUrlFor = (url) => {
+    const tokenizedUrl = h.context.withToken(url);
+    iconRequests.push(tokenizedUrl);
+    return tokenizedUrl;
+  };
+  vm.runInContext("auroraToken = 'first-token'", h.context);
+  h.addTab('a', 'https://a.test/');
+  h.context.renderTabStrip();
+
+  const item = h.nodes.get('tabStrip').querySelectorAll('.tab-item')[0];
+  const firstMarkupWrites = item.markupWrites;
+  assert.deepEqual(iconRequests, ['https://a.test/?_aurora_token=first-token']);
+
+  vm.runInContext("auroraToken = 'second-token'", h.context);
+  h.context.renderTabStrip();
+
+  assert.strictEqual(h.nodes.get('tabStrip').querySelectorAll('.tab-item')[0], item);
+  assert.equal(item.markupWrites, firstMarkupWrites + 1);
+  assert.deepEqual(iconRequests, [
+    'https://a.test/?_aurora_token=first-token',
+    'https://a.test/?_aurora_token=second-token'
+  ]);
+});
+
+test('tab clicks, drag and close still target reused nodes after an update', () => {
+  const h = harness();
+  const strip = h.nodes.get('tabStrip');
+  const newButton = h.nodes.get('newTabBtn');
+  h.addTab('a');
+  h.addTab('b');
+  h.context.renderTabStrip();
+  const [a, b] = strip.querySelectorAll('.tab-item');
+  const addedId = h.context.createTab();
+  const added = strip.children[2];
+  assert.equal(added.dataset.tabId, addedId);
+  assert.equal(strip.insertions, 3);
+
+  h.context.showLoading(true, 'b');
+  b.dispatch('click');
+  assert.equal(h.state.activeTabId, 'b');
+  assert.equal(b.classList.contains('active'), true);
+  assert.equal(strip.insertions, 3);
+
+  added.dispatch('dragstart');
+  a.dispatch('dragover', { clientX: 10 });
+  h.context.showLoading(false, 'b');
+  assert.equal(added.classList.contains('dragging'), true);
+  assert.equal(a.classList.contains('drop-before'), true);
+  a.dispatch('drop', { clientX: 10 });
+  assert.deepEqual(strip.children, [added, a, b, newButton]);
+  assert.deepEqual(Array.from(h.state.tabs, (tab) => tab.id), [addedId, 'a', 'b']);
+  assert.equal(strip.insertions, 4);
+  assert.equal(added.classList.contains('dragging'), false);
+  assert.equal(a.classList.contains('drop-before'), false);
+
+  a.dispatch('dragstart');
+  b.dispatch('dragover', { clientX: 90 });
+  a.dispatch('dragend');
+  assert.equal(b.classList.contains('drop-after'), false);
+  assert.deepEqual(strip.children, [added, a, b, newButton]);
+
+  const close = h.context.document.createElement('button');
+  close.className = 'tab-close';
+  a.dispatch('click', { target: close });
+  assert.equal(h.state.activeTabId, 'b');
+  assert.equal(h.nodes.has('pane-a'), false);
+  assert.deepEqual(strip.children, [added, b, newButton]);
+  b.dispatch('auxclick', { button: 1 });
+  assert.equal(h.state.activeTabId, addedId);
+  assert.deepEqual(strip.children, [added, newButton]);
+  assert.equal(strip.insertions, 4);
 });
 
 test('diagnostic export uses an allowlist and omits URLs, host details and browser identifiers', () => {
@@ -1023,7 +1221,12 @@ test('sw.js buffers POST request bodies to ArrayBuffer and strips embedder origi
   const swContext = vm.createContext({
     self: swSelf,
     URL,
-    importScripts: () => {},
+    Headers,
+    Response,
+    Uint8Array,
+    importScripts(...paths) {
+      if (paths.includes('/proxy-request-body.js')) vm.runInContext(proxyBodySource, swContext);
+    },
     $scramjetController: {
       shouldRoute: (e) => new URL(e.request.url).pathname.startsWith('/~/sj/'),
       route: async (e) => {
@@ -1043,13 +1246,12 @@ test('sw.js buffers POST request bodies to ArrayBuffer and strips embedder origi
       respondWith(p) { responsePromise = p; }
     });
     assert.ok(responsePromise, 'Expected fetch event to be routed');
-    await responsePromise;
-    return routed[routed.length - 1];
+    return responsePromise;
   };
 
   // 1) POST form submission from inside proxied OpenWrt page: body buffered to ArrayBuffer, proxied clientId/referrer preserved.
   const payloadBytes = new TextEncoder().encode('luci_username=root&luci_password=secret');
-  const postRouted = await dispatchFetch({
+  await dispatchFetch({
     clientId: 'proxied-client',
     resultingClientId: 'next-client',
     request: {
@@ -1060,17 +1262,19 @@ test('sw.js buffers POST request bodies to ArrayBuffer and strips embedder origi
       method: 'POST',
       cache: 'default',
       headers: [['content-type', 'application/x-www-form-urlencoded']],
-      body: { fakeStream: true },
-      async arrayBuffer() { return payloadBytes.buffer.slice(0); }
+      body: new ReadableStream({
+        start(controller) { controller.enqueue(payloadBytes); controller.close(); }
+      })
     }
   });
+  const postRouted = routed[0];
   assert.ok(postRouted.request.body instanceof ArrayBuffer);
   assert.equal(new TextDecoder().decode(postRouted.request.body), 'luci_username=root&luci_password=secret');
   assert.equal(postRouted.clientId, 'proxied-client');
   assert.equal(postRouted.request.referrer, 'https://192.168.1.196:18921/~/sj/t1/f1/http%3A%2F%2F192.168.1.1%2Fcgi-bin%2Fluci');
 
   // 2) Embedder-initiated iframe GET (address bar / bookmark / reload): strips shell clientId & referrer, keeps null body.
-  const reloadRouted = await dispatchFetch({
+  await dispatchFetch({
     clientId: 'shell-client',
     resultingClientId: 'reloaded-client',
     request: {
@@ -1084,19 +1288,78 @@ test('sw.js buffers POST request bodies to ArrayBuffer and strips embedder origi
       body: null
     }
   });
+  const reloadRouted = routed[1];
   assert.equal(reloadRouted.clientId, '');
   assert.equal(reloadRouted.resultingClientId, 'reloaded-client');
   assert.equal(reloadRouted.request.referrer, '');
   assert.equal(reloadRouted.request.body, null);
+
+  let cancelled = false;
+  const chunk = new Uint8Array(1024 * 1024);
+  const oversized = new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < 32; i++) controller.enqueue(chunk);
+      controller.enqueue(Uint8Array.of(1));
+    },
+    cancel() { cancelled = true; }
+  });
+  const rejected = await dispatchFetch({ request: { ...postRouted.request, body: oversized } });
+  assert.equal(rejected.status, 413);
+  assert.equal(rejected.headers.get('cross-origin-embedder-policy'), 'credentialless');
+  assert.equal(cancelled, true);
+  assert.equal(oversized.locked, false);
+  assert.equal(routed.length, 2);
 });
 
-test('bootScramjet wraps EpoxyTransport for buffered POST bodies, HTTP/1.1 Connection: close, server fallback, and SW updates', () => {
+test('bootScramjet checks for SW updates and installs the selector compatibility plugin', () => {
   assert.match(source, /registration\.update\(\)/);
   assert.match(source, /pendingSw\s*=\s*registration\s*&&\s*\(registration\.installing\s*\|\|\s*registration\.waiting\)/);
-  assert.match(source, /nextBody instanceof ReadableStream[\s\S]*new Response\(nextBody\)\.arrayBuffer\(\)/);
-  assert.match(source, /remoteUrl\.protocol === 'http:'[\s\S]*nextHeaders\.push\(\['connection', 'close'\]\)/);
-  assert.match(source, /shouldUseServerTransportFallback\(err\)[\s\S]*serverTransportFetch\(/);
   assert.match(source, /createSelectorAttrCompatPlugin\(\)/);
+});
+
+test('Epoxy and the remembered fallback share bounded POST bodies and preserve the buffered bytes', async () => {
+  const h = harness();
+  installKernel(h);
+  const calls = [];
+  let transport;
+  h.context.console.info = () => {};
+  h.context.Blob = Blob;
+  h.context.loadEpoxyModule = async () => ({ default: class EpoxyTransport {
+    constructor() { transport = this; }
+    request(url, method, body, headers) {
+      calls.push({ body, headers });
+      throw new Error('HTTP2 PROTOCOL_ERROR');
+    }
+  } });
+  vm.runInContext(source.slice(source.indexOf('const SERVER_TRANSPORT_NULL_STATUSES'), source.indexOf('function normalizeTransportHeaders')), h.context);
+  h.context.serverTransportFetch = (url, method, body) => body;
+  assert.equal(await h.context.bootScramjet(), true);
+  assert.ok(h.scripts.some(script => script.src === '/proxy-request-body.js'));
+  vm.runInContext(proxyBodySource, h.context);
+  const url = new URL('http://upload.test/');
+  const upload = body => transport.request(url, 'POST', body, [['Connection', 'keep-alive']]);
+  const tooLarge = new Uint8Array(32 * 1024 * 1024 + 1);
+  await assert.rejects(upload(tooLarge), { code: 'REQUEST_BODY_TOO_LARGE' });
+  assert.equal(calls.length, 0);
+
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(1, 2));
+      controller.enqueue(Uint8Array.of(3));
+      controller.close();
+    }
+  });
+  const result = await upload(stream);
+  assert.deepEqual(Array.from(new Uint8Array(result)), [1, 2, 3]);
+  assert.equal(stream.locked, false);
+  assert.equal(calls[0].body, result);
+  assert.deepEqual(Array.from(calls[0].headers[0]), ['connection', 'close']);
+  assert.equal(calls[0].headers.length, 1);
+
+  const atLimit = tooLarge.subarray(1);
+  assert.equal(await upload(atLimit), atLimit);
+  await assert.rejects(upload(tooLarge.buffer), { code: 'REQUEST_BODY_TOO_LARGE' });
+  assert.equal(calls.length, 1);
 });
 
 test('rewriteScramjetSelector rewrites URL attribute selectors to match scramjet-attr-* without breaking quotes or non-URL selectors', () => {
@@ -1225,6 +1488,7 @@ test('shouldUseServerTransportFallback and serverTransportFetch recover from Epo
     ),
     ctx
   );
+  vm.runInContext(proxyBodySource, ctx);
 
   assert.equal(
     ctx.shouldUseServerTransportFallback(new Error('Hyper client: hyper_util::client::legacy::Error(SendRequest, hyper::Error(Http2, Error { kind: Reset(StreamId(3), PROTOCOL_ERROR, Library) })) (client error (http2 error))')),
@@ -1248,6 +1512,20 @@ test('shouldUseServerTransportFallback and serverTransportFetch recover from Epo
   const res204 = await ctx.serverTransportFetch(new URL('https://gemini.google.com/empty'), 'GET', null, []);
   assert.equal(res204.status, 204);
   assert.equal(res204.body, null);
+
+  const uploadStream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(1, 2));
+      controller.enqueue(Uint8Array.of(3));
+      controller.close();
+    }
+  });
+  await ctx.serverTransportFetch(new URL('https://gemini.google.com/upload'), 'POST', uploadStream, []);
+  const requestBytes = new Uint8Array(await fetchCalls[2].init.body.arrayBuffer());
+  const requestMetaLength = new DataView(requestBytes.buffer).getUint32(0, false);
+  const requestBodyOffset = 4 + requestMetaLength;
+  assert.deepEqual(Array.from(requestBytes.subarray(requestBodyOffset)), [1, 2, 3]);
+  assert.equal(uploadStream.locked, false);
 });
 
 test('sw.js strips modern framing/isolation headers and guarantees COEP/CORP on proxied and 500 iframe responses', async () => {
