@@ -351,6 +351,22 @@
               "size": 44056827
             }
           }
+        },
+        "1.0.35": {
+          "changelog": "极光浏览器 Aurora v1.0.35\n\n- feat(auth): 强制启用访问鉴权（首次设置密码、scrypt 哈希、防爆破限流与退出登录） (8727d3f)\n- chore: update fnpack.json for v1.0.34 [skip ci] (ec08ac7)",
+          "updated_at": "2026-12-16T08:38:36+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.35/fn-browser-arm64.fpk",
+              "sha256": "1375e6c3d13feb28e14a9d8dea0ad94d58ef37742ca6fae63911fd9dbfe4c2e3",
+              "size": 44018973
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.35/fn-browser-x86_64.fpk",
+              "sha256": "b0de3a5c6088e5e65648360da8c8a9fb24d337dca7cd307179cfb6b7f4dd3f77",
+              "size": 44058306
+            }
+          }
         }
       }
     }
