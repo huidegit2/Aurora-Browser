@@ -1065,6 +1065,8 @@
 
   /* 新标签页（Safari 起始页风格） */
   .newtab-page {
+    position: relative;
+    z-index: 1;
     width: 100%;
     height: 100%;
     overflow-y: auto;
@@ -1073,6 +1075,27 @@
     flex-direction: column;
     align-items: center;
     background: var(--wallpaper);
+  }
+  .newtab-page.has-custom-bg {
+    background: transparent;
+  }
+  .newtab-bg-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  .newtab-bg-layer.is-image {
+    transform: scale(1.06);
+  }
+  .newtab-bg-layer.is-image::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.22);
   }
 
   .hero-header {
@@ -1759,6 +1782,128 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .custom-engine-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1px dashed var(--border-color);
+  }
+  .custom-engine-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .custom-engine-list:empty {
+    display: none;
+  }
+  .custom-engine-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+  }
+  .custom-engine-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .custom-engine-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .custom-engine-url {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .custom-engine-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .custom-engine-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .custom-engine-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .custom-engine-form .custom-engine-name-input {
+    flex: 0 1 112px;
+    min-width: 96px;
+  }
+  .custom-engine-form .custom-engine-kw-input {
+    flex: 0 1 78px;
+    min-width: 68px;
+  }
+  .custom-engine-form .custom-engine-url-input {
+    flex: 1 1 180px;
+    min-width: 150px;
+  }
+  .wallpaper-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .wallpaper-swatches {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .wallpaper-swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--border-color);
+    cursor: pointer;
+    padding: 0;
+    transition: transform 120ms ease, border-color 120ms ease;
+  }
+  .wallpaper-swatch:hover {
+    transform: scale(1.1);
+  }
+  .wallpaper-swatch.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .wallpaper-color-picker {
+    width: 32px;
+    height: 28px;
+    padding: 2px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    cursor: pointer;
+  }
+  .wallpaper-blur-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  .wallpaper-blur-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
   }
   .https-desc,
   .https-note,
@@ -2479,6 +2624,83 @@
               <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
             </button>
           </div>
+          <div class="custom-engine-box">
+            <div class="settings-label">自定义搜索引擎</div>
+            <div class="custom-engine-list" id="customEngineList"></div>
+            <div class="custom-engine-form">
+              <input id="customEngineNameInput" class="settings-input custom-engine-name-input" type="text" maxlength="32" placeholder="名称，如 SearXNG" autocomplete="off" spellcheck="false">
+              <input id="customEngineKeywordInput" class="settings-input custom-engine-kw-input" type="text" maxlength="12" placeholder="短词(可选)" autocomplete="off" spellcheck="false">
+              <input id="customEngineUrlInput" class="settings-input custom-engine-url-input" type="url" maxlength="512" placeholder="地址，用 %s 代替关键词（如 https://.../search?q=%s）" autocomplete="off" spellcheck="false">
+              <button type="button" class="btn" id="addCustomEngineBtn">添加</button>
+            </div>
+            <div class="https-note" id="customEngineStatus">支持 %s / {q} 占位符；地址栏与起始页内置快捷词：g(Google)、b(百度)、gh(GitHub)、bili(B站)、zh(知乎)、yt(YouTube)、wiki(维基)。</div>
+          </div>
+          <div class="settings-row">
+            <span class="settings-label">启动页壁纸</span>
+            <div class="segmented-control" id="wallpaperModeSegmented" role="radiogroup" aria-label="启动页壁纸模式">
+              <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-wallpaper-mode="default">默认极光</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-wallpaper-mode="color">纯色</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-wallpaper-mode="image">图片</button>
+            </div>
+          </div>
+          <div class="wallpaper-sub" id="wallpaperColorPanel" style="display:none;">
+            <input type="color" id="wallpaperColorInput" class="wallpaper-color-picker" value="#0f172a" title="选择背景纯色">
+            <div class="wallpaper-swatches" id="wallpaperSwatches">
+              <button type="button" class="wallpaper-swatch" data-wp-color="#0f172a" style="background:#0f172a" title="深邃夜蓝"></button>
+              <button type="button" class="wallpaper-swatch" data-wp-color="#18181b" style="background:#18181b" title="炭黑"></button>
+              <button type="button" class="wallpaper-swatch" data-wp-color="#1e293b" style="background:#1e293b" title="石板蓝"></button>
+              <button type="button" class="wallpaper-swatch" data-wp-color="#064e3b" style="background:#064e3b" title="深墨绿"></button>
+              <button type="button" class="wallpaper-swatch" data-wp-color="#f8fafc" style="background:#f8fafc" title="极简浅灰"></button>
+              <button type="button" class="wallpaper-swatch" data-wp-color="#eef2ff" style="background:#eef2ff" title="淡雾紫"></button>
+            </div>
+          </div>
+          <div class="wallpaper-sub" id="wallpaperImagePanel" style="display:none;">
+            <div class="https-row" style="width:100%;">
+              <input id="wallpaperImageInput" class="settings-input" type="text" placeholder="输入图片 URL，或点击右侧上传本地图片" autocomplete="off" spellcheck="false">
+              <button type="button" class="btn" id="saveWallpaperImageBtn">应用</button>
+              <button type="button" class="btn" id="uploadWallpaperBtn">上传</button>
+              <input type="file" id="wallpaperFileInput" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
+            </div>
+            <div class="wallpaper-blur-row">
+              <span class="settings-label">背景模糊</span>
+              <input type="range" id="wallpaperBlurInput" min="0" max="20" step="1" value="0">
+              <span class="https-note" id="wallpaperBlurVal">0px</span>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span class="settings-label">启动时恢复上次打开的标签页</span>
+            <button type="button" class="btn" id="restoreSessionToggle" role="switch" aria-checked="true">已开启</button>
+          </div>
+          <div class="settings-row">
+            <span class="settings-label">User-Agent 标识</span>
+            <select id="userAgentModeSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
+              <option value="auto">跟随浏览器（默认）</option>
+              <option value="desktop-chrome">桌面版 Chrome (Win)</option>
+              <option value="desktop-safari">桌面版 Safari (macOS)</option>
+              <option value="mobile-iphone">移动版 Safari (iPhone)</option>
+              <option value="mobile-android">移动版 Chrome (Android)</option>
+              <option value="custom">自定义 UA</option>
+            </select>
+            <button type="button" class="aurora-select-btn" data-select-target="userAgentModeSelect" aria-haspopup="listbox" aria-expanded="false">
+              <span class="aurora-select-icon-slot"></span>
+              <span class="aurora-select-label">跟随浏览器（默认）</span>
+              <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+          </div>
+          <div class="https-row" id="customUaRow" style="display:none;">
+            <input id="customUaInput" class="settings-input" type="text" maxlength="512" placeholder="输入自定义 User-Agent 字符串..." autocomplete="off" spellcheck="false">
+            <button type="button" class="btn" id="saveCustomUaBtn">保存</button>
+          </div>
+          <div class="settings-row">
+            <span class="settings-label">书签导入 / 导出</span>
+            <div class="https-row">
+              <button type="button" class="btn" id="importBookmarksBtn">导入</button>
+              <button type="button" class="btn" id="exportBookmarksHtmlBtn">导出 HTML</button>
+              <button type="button" class="btn" id="exportBookmarksJsonBtn">导出 JSON</button>
+              <input type="file" id="importBookmarksFileInput" accept=".html,.htm,.json" style="display:none;">
+            </div>
+          </div>
+          <div class="https-note" id="bookmarkTransferStatus">支持导入 Chrome / Edge / Safari 导出的 HTML 书签文件或极光 JSON 备份（自动去重合并）。</div>
           <div class="settings-row">
             <span class="settings-label">界面主题</span>
             <select id="settingsThemeSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
@@ -2717,6 +2939,28 @@ const SEARCH_ENGINES = {
   duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' }
 };
 
+const BUILTIN_SEARCH_BANGS = {
+  g: { name: 'Google', url: 'https://www.google.com/search?q=%s' },
+  b: { name: '百度', url: 'https://www.baidu.com/s?wd=%s' },
+  bi: { name: '必应', url: 'https://cn.bing.com/search?q=%s' },
+  ddg: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s' },
+  gh: { name: 'GitHub', url: 'https://github.com/search?q=%s' },
+  bili: { name: 'Bilibili', url: 'https://search.bilibili.com/all?keyword=%s' },
+  zh: { name: '知乎', url: 'https://www.zhihu.com/search?type=content&q=%s' },
+  yt: { name: 'YouTube', url: 'https://www.youtube.com/results?search_query=%s' },
+  wiki: { name: '维基百科', url: 'https://zh.wikipedia.org/w/index.php?search=%s' }
+};
+
+const USER_AGENT_PRESETS = {
+  'desktop-chrome': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'desktop-safari': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+  'mobile-iphone': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  'mobile-android': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+};
+
+const SESSION_STORAGE_KEY = 'aurora_session_tabs_v1';
+const RESTORE_SESSION_FLAG_KEY = 'aurora_restore_session_v1';
+
 const state = {
   tabs: [],
   activeTabId: null,
@@ -2728,7 +2972,20 @@ const state = {
   historyRequest: 0,
   clearingHistory: false,
   deletingHistory: new Set(),
-  settings: { searchEngine: 'bing', theme: 'system', autoSleepMinutes: 0, showBookmarksBar: true },
+  settings: {
+    searchEngine: 'bing',
+    customSearchEngines: [],
+    theme: 'system',
+    wallpaperMode: 'default',
+    wallpaperColor: '#0f172a',
+    wallpaperImage: '',
+    wallpaperBlur: 0,
+    restoreSession: true,
+    userAgentMode: 'auto',
+    customUserAgent: '',
+    autoSleepMinutes: 0,
+    showBookmarksBar: true
+  },
   settingsRevision: {},
   preferenceWrites: new Map(),
   savingPrivateNetwork: false,
@@ -2763,9 +3020,49 @@ function isComposingKey(event) {
   return event.isComposing || event.keyCode === 229;
 }
 
+function getCustomSearchEngines() {
+  return Array.isArray(state.settings.customSearchEngines) ? state.settings.customSearchEngines : [];
+}
+
+function getAllSearchEngineKeys() {
+  return ['bing', 'baidu', 'google', 'duckduckgo', ...getCustomSearchEngines().map((e) => e.id)];
+}
+
 function resolveSearch(text) {
-  const engine = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.bing;
-  return { name: engine.name, url: engine.url + encodeURIComponent(text) };
+  const raw = String(text || '').trim();
+  const customs = Array.isArray(state.settings.customSearchEngines) ? state.settings.customSearchEngines : [];
+  const bangMatch = raw.match(/^!?([a-z0-9_-]{1,12})\s+(.+)$/i);
+  if (bangMatch) {
+    const kw = bangMatch[1].toLowerCase();
+    const query = bangMatch[2].trim();
+    if (query) {
+      const customByKw = customs.find((e) => typeof e.keyword === 'string' && e.keyword.toLowerCase() === kw);
+      const target = customByKw || (typeof BUILTIN_SEARCH_BANGS !== 'undefined' ? BUILTIN_SEARCH_BANGS[kw] : null);
+      if (target && typeof target.url === 'string' && target.url.trim()) {
+        const tpl = target.url.trim();
+        const encoded = encodeURIComponent(query);
+        const url = /%s|\{q\}/i.test(tpl) ? tpl.replace(/%s|\{q\}/gi, encoded) : tpl + encoded;
+        return { name: target.name || kw, url };
+      }
+    }
+  }
+  const key = state.settings.searchEngine || 'bing';
+  const encoded = encodeURIComponent(raw || text);
+  const custom = customs.find((e) => e.id === key);
+  if (custom && typeof custom.url === 'string' && custom.url.trim()) {
+    const tpl = custom.url.trim();
+    const url = /%s|\{q\}/i.test(tpl) ? tpl.replace(/%s|\{q\}/gi, encoded) : tpl + encoded;
+    return { name: custom.name || '自定义搜索', url };
+  }
+  const engine = SEARCH_ENGINES[key] || SEARCH_ENGINES.bing;
+  return { name: engine.name, url: engine.url + encoded };
+}
+
+function getEffectiveUserAgent() {
+  const mode = state.settings.userAgentMode || 'auto';
+  if (mode === 'auto') return '';
+  if (mode === 'custom') return String(state.settings.customUserAgent || '').replace(/[\r\n]+/g, ' ').trim();
+  return (typeof USER_AGENT_PRESETS !== 'undefined' && USER_AGENT_PRESETS[mode]) || '';
 }
 
 // 智能识别用户输入是网址还是搜索词
@@ -3228,6 +3525,11 @@ async function bootScramjet() {
         if (remoteUrl.protocol === 'http:' && Array.isArray(headers)) {
           nextHeaders = headers.filter(([k]) => String(k || '').toLowerCase() !== 'connection');
           nextHeaders.push(['connection', 'close']);
+        }
+        const overrideUa = typeof getEffectiveUserAgent === 'function' ? getEffectiveUserAgent() : '';
+        if (overrideUa && Array.isArray(nextHeaders)) {
+          nextHeaders = nextHeaders.filter(([k]) => String(k || '').toLowerCase() !== 'user-agent');
+          nextHeaders.push(['user-agent', overrideUa]);
         }
         if (SERVER_TRANSPORT_FALLBACK_ORIGINS.has(remoteUrl.origin)) {
           return serverTransportFetch(remoteUrl, upperMethod, nextBody, nextHeaders, signal);
@@ -4141,6 +4443,7 @@ function renderTabStrip() {
   });
   renderedTabStripToken = auroraToken;
   if (reveal) revealActiveTab();
+  if (typeof persistTabSession === 'function') persistTabSession();
 }
 
 function reorderTab(dragId, targetId, after) {
@@ -4252,7 +4555,19 @@ function getHeroEngineMeta(key) {
       svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 10.5h.01M14.5 10.5h.01M9.5 14.5c1.5 1.1 3.5 1.1 5 0"/></svg>'
     }
   };
-  return map[key] || map.bing;
+  if (map[key]) return map[key];
+  const customs = Array.isArray(state.settings.customSearchEngines) ? state.settings.customSearchEngines : [];
+  const custom = customs.find((e) => e.id === key);
+  if (custom) {
+    return {
+      label: custom.name,
+      full: custom.name,
+      bg: 'rgba(139, 92, 246, 0.14)',
+      color: '#8b5cf6',
+      svg: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'
+    };
+  }
+  return map.bing;
 }
 
 function formatHeroDate(date = new Date()) {
@@ -4284,14 +4599,17 @@ function renderNewTabPage(pane, tabId) {
   const engineKey = state.settings.searchEngine || 'bing';
   const currentEngine = getHeroEngineMeta(engineKey);
 
-  const engineOptionsHtml = ['bing', 'baidu', 'google', 'duckduckgo']
+  const customKeys = Array.isArray(state.settings.customSearchEngines)
+    ? state.settings.customSearchEngines.map((e) => e.id)
+    : [];
+  const engineOptionsHtml = ['bing', 'baidu', 'google', 'duckduckgo', ...customKeys]
     .map((key) => {
       const meta = getHeroEngineMeta(key);
       const isActive = key === engineKey;
       return `
-        <button type="button" class="hero-engine-opt ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive}" data-engine="${key}">
+        <button type="button" class="hero-engine-opt ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive}" data-engine="${escapeHtml(key)}">
           <span class="hero-engine-icon" style="background:${meta.bg};color:${meta.color}">${meta.svg}</span>
-          <span>${meta.full}</span>
+          <span>${escapeHtml(meta.full)}</span>
           <svg class="hero-engine-opt-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         </button>`;
     })
@@ -4344,8 +4662,26 @@ function renderNewTabPage(pane, tabId) {
       </div>`;
   }
 
+  const wpMode = state.settings.wallpaperMode || 'default';
+  const wpColor = typeof state.settings.wallpaperColor === 'string' && /^#[0-9a-f]{6}$/i.test(state.settings.wallpaperColor)
+    ? state.settings.wallpaperColor
+    : '#0f172a';
+  const wpImage = typeof state.settings.wallpaperImage === 'string' ? state.settings.wallpaperImage.trim() : '';
+  const wpBlur = Math.max(0, Math.min(24, Number(state.settings.wallpaperBlur) || 0));
+  let bgLayerHtml = '';
+  let hasCustomBg = false;
+  if (wpMode === 'color') {
+    hasCustomBg = true;
+    bgLayerHtml = `<div class="newtab-bg-layer" style="background:${wpColor};"></div>`;
+  } else if (wpMode === 'image' && wpImage && /^(https?:\/\/|data:image\/)/i.test(wpImage)) {
+    hasCustomBg = true;
+    const safeBgUrl = escapeHtml(wpImage).replace(/"/g, '%22');
+    bgLayerHtml = `<div class="newtab-bg-layer is-image" style="background-image:url(&quot;${safeBgUrl}&quot;);filter:blur(${wpBlur}px);"></div>`;
+  }
+
   pane.innerHTML = `
-    <div class="newtab-page">
+    ${bgLayerHtml}
+    <div class="newtab-page ${hasCustomBg ? 'has-custom-bg' : ''}">
       <div class="hero-header">
         <div class="hero-clock">${timeStr}</div>
         <div class="hero-sub">${escapeHtml(formatHeroDate(now))}</div>
@@ -4354,11 +4690,11 @@ function renderNewTabPage(pane, tabId) {
         <div class="hero-search">
           <button type="button" class="hero-engine-btn" id="heroEngineBtn-${tabId}" aria-haspopup="listbox" aria-expanded="false" title="切换搜索引擎">
             <span class="hero-engine-icon" style="background:${currentEngine.bg};color:${currentEngine.color}">${currentEngine.svg}</span>
-            <span>${currentEngine.label}</span>
+            <span>${escapeHtml(currentEngine.label)}</span>
             <svg class="hero-engine-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <span class="hero-divider" aria-hidden="true"></span>
-          <input type="text" id="heroInput-${tabId}" placeholder="搜索 ${currentEngine.label}，或输入网址 / 内网 IP..." autocomplete="off" spellcheck="false" />
+          <input type="text" id="heroInput-${tabId}" placeholder="搜索 ${escapeHtml(currentEngine.label)}，或输入网址 / 内网 IP..." autocomplete="off" spellcheck="false" />
           <button type="button" class="hero-go-btn" id="heroGo-${tabId}" title="前往" aria-label="前往">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
           </button>
@@ -5107,13 +5443,428 @@ async function writeSetting(key, value) {
   return data;
 }
 
+function syncSearchEngineSelectOptions() {
+  const engine = document.getElementById('menuSearchEngine');
+  if (!engine || !engine.options || typeof document.createElement !== 'function') return;
+  const builtins = [
+    { id: 'bing', label: '必应 Bing' },
+    { id: 'baidu', label: '百度搜索' },
+    { id: 'google', label: 'Google' },
+    { id: 'duckduckgo', label: 'DuckDuckGo' }
+  ];
+  const desired = [...builtins, ...getCustomSearchEngines().map((e) => ({ id: e.id, label: e.name }))];
+  const currentOpts = Array.from(engine.options);
+  const same = currentOpts.length === desired.length && currentOpts.every((o, i) => o.value === desired[i].id && o.textContent === desired[i].label);
+  if (!same) {
+    engine.innerHTML = '';
+    desired.forEach((item) => {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      engine.appendChild(opt);
+    });
+  }
+}
+
+function renderCustomSearchEnginesList() {
+  const listEl = document.getElementById('customEngineList');
+  if (!listEl) return;
+  const engines = getCustomSearchEngines();
+  const activeKey = state.settings.searchEngine || 'bing';
+  listEl.innerHTML = engines
+    .map((e) => {
+      const isActive = e.id === activeKey;
+      return `
+        <div class="custom-engine-item" data-engine-id="${escapeHtml(e.id)}">
+          <div class="custom-engine-meta">
+            <div class="custom-engine-name">${escapeHtml(e.name)}${e.keyword ? ` <span class="custom-engine-badge">${escapeHtml(e.keyword)}</span>` : ''}</div>
+            <div class="custom-engine-url">${escapeHtml(e.url)}</div>
+          </div>
+          <div class="custom-engine-actions">
+            ${isActive ? '<span class="custom-engine-badge">当前默认</span>' : `<button type="button" class="btn" data-custom-engine-act="use" data-engine-id="${escapeHtml(e.id)}">设为默认</button>`}
+            <button type="button" class="btn" data-custom-engine-act="del" data-engine-id="${escapeHtml(e.id)}">删除</button>
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-custom-engine-act]').forEach((btn) => {
+    btn.onclick = () => {
+      const act = btn.getAttribute('data-custom-engine-act');
+      const id = btn.getAttribute('data-engine-id');
+      if (act === 'use') {
+        setPreference('searchEngine', id);
+      } else if (act === 'del') {
+        const nextList = getCustomSearchEngines().filter((item) => item.id !== id);
+        const nextDefault = state.settings.searchEngine === id ? 'bing' : state.settings.searchEngine;
+        saveCustomSearchEngines(nextList, nextDefault, '已删除自定义搜索引擎。');
+      }
+    };
+  });
+}
+
+async function saveCustomSearchEngines(nextList, nextSearchEngine, okMsg) {
+  const statusEl = document.getElementById('customEngineStatus');
+  const addBtn = document.getElementById('addCustomEngineBtn');
+  if (addBtn) addBtn.disabled = true;
+  try {
+    const payload = { customSearchEngines: nextList };
+    if (nextSearchEngine) payload.searchEngine = nextSearchEngine;
+    const data = await fetchJson('/api/settings', {
+      method: 'PUT',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+    state.settings.customSearchEngines = Array.isArray(data.customSearchEngines) ? data.customSearchEngines : nextList;
+    if (typeof data.searchEngine === 'string') state.settings.searchEngine = data.searchEngine;
+    state.settingsRevision.customSearchEngines = (state.settingsRevision.customSearchEngines || 0) + 1;
+    state.settingsRevision.searchEngine = (state.settingsRevision.searchEngine || 0) + 1;
+    syncPreferenceControls();
+    refreshNewTabPages();
+    if (statusEl && okMsg) statusEl.textContent = okMsg;
+    return true;
+  } catch (err) {
+    const msg = err?.message || '自定义搜索引擎保存失败，请重试。';
+    if (statusEl) statusEl.textContent = msg;
+    showNotice(msg);
+    return false;
+  } finally {
+    if (addBtn) addBtn.disabled = false;
+  }
+}
+
+async function handleAddCustomSearchEngine() {
+  const nameInput = document.getElementById('customEngineNameInput');
+  const kwInput = document.getElementById('customEngineKeywordInput');
+  const urlInput = document.getElementById('customEngineUrlInput');
+  const statusEl = document.getElementById('customEngineStatus');
+  if (!nameInput || !urlInput) return;
+  const name = nameInput.value.trim();
+  const keyword = kwInput ? kwInput.value.trim().toLowerCase() : '';
+  const url = urlInput.value.trim();
+  if (!name || name.length > 32) {
+    if (statusEl) statusEl.textContent = '请输入 1-32 个字符的搜索引擎名称。';
+    nameInput.focus();
+    return;
+  }
+  if (keyword && !/^[a-z0-9_-]{1,12}$/.test(keyword)) {
+    if (statusEl) statusEl.textContent = '快捷短词仅支持 1-12 位字母、数字、下划线或短横线。';
+    if (kwInput) kwInput.focus();
+    return;
+  }
+  let parsed;
+  try {
+    parsed = new URL(url.replace(/%s|\{q\}/gi, 'aurora'));
+  } catch {
+    if (statusEl) statusEl.textContent = '请输入有效的 http:// 或 https:// 搜索地址。';
+    urlInput.focus();
+    return;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    if (statusEl) statusEl.textContent = '搜索地址仅支持 http:// 或 https://。';
+    urlInput.focus();
+    return;
+  }
+  const current = getCustomSearchEngines();
+  if (current.length >= 20) {
+    if (statusEl) statusEl.textContent = '最多添加 20 个自定义搜索引擎。';
+    return;
+  }
+  const id = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const entry = keyword ? { id, name, url, keyword } : { id, name, url };
+  const ok = await saveCustomSearchEngines([...current, entry], id, `已添加并切换默认搜索引擎为「${name}」${keyword ? `（快捷词：${keyword}）` : ''}。`);
+  if (ok) {
+    nameInput.value = '';
+    if (kwInput) kwInput.value = '';
+    urlInput.value = '';
+  }
+}
+
+function persistTabSession() {
+  if (!state.startup.authenticated || state.settings.restoreSession === false) return;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const tabs = state.tabs
+      .slice(0, 30)
+      .filter((t) => t.url === 'fn://newtab' || /^https?:\/\//i.test(t.url))
+      .map((t) => ({ url: t.url, title: t.title || '新标签页', zoom: t.zoom || 1 }));
+    const activeIndex = Math.max(0, state.tabs.findIndex((t) => t.id === state.activeTabId));
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ activeIndex, tabs }));
+  } catch {}
+}
+
+function restoreSavedTabSession() {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    if (localStorage.getItem(RESTORE_SESSION_FLAG_KEY) === '0') return false;
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    const savedTabs = Array.isArray(parsed?.tabs)
+      ? parsed.tabs.filter((t) => t && (t.url === 'fn://newtab' || /^https?:\/\//i.test(t.url))).slice(0, 30)
+      : [];
+    if (!savedTabs.length) return false;
+    const activeIdx = Math.max(0, Math.min(savedTabs.length - 1, Number(parsed.activeIndex) || 0));
+    const createdIds = [];
+    savedTabs.forEach((item, idx) => {
+      const id = createTab(item.url, { history: [item.url], historyIndex: 0, zoom: item.zoom || 1 });
+      if (id) {
+        createdIds.push(id);
+        const tab = state.tabs.find((t) => t.id === id);
+        if (tab && item.title) tab.title = item.title;
+        if (idx !== activeIdx && item.url !== 'fn://newtab' && typeof sleepTab === 'function') {
+          sleepTab(id);
+        }
+      }
+    });
+    if (createdIds[activeIdx]) switchTab(createdIds[activeIdx]);
+    return createdIds.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function syncWallpaperControls() {
+  const mode = state.settings.wallpaperMode || 'default';
+  const color = state.settings.wallpaperColor || '#0f172a';
+  const image = state.settings.wallpaperImage || '';
+  const blur = Math.max(0, Math.min(24, Number(state.settings.wallpaperBlur) || 0));
+  document.querySelectorAll('#wallpaperModeSegmented [data-wallpaper-mode]').forEach((btn) => {
+    const active = btn.getAttribute('data-wallpaper-mode') === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+  const colorPanel = document.getElementById('wallpaperColorPanel');
+  const imagePanel = document.getElementById('wallpaperImagePanel');
+  if (colorPanel) colorPanel.style.display = mode === 'color' ? 'flex' : 'none';
+  if (imagePanel) imagePanel.style.display = mode === 'image' ? 'flex' : 'none';
+  const colorInput = document.getElementById('wallpaperColorInput');
+  if (colorInput && document.activeElement !== colorInput) colorInput.value = color;
+  document.querySelectorAll('#wallpaperSwatches [data-wp-color]').forEach((sw) => {
+    sw.classList.toggle('active', sw.getAttribute('data-wp-color').toLowerCase() === color.toLowerCase());
+  });
+  const imgInput = document.getElementById('wallpaperImageInput');
+  if (imgInput && document.activeElement !== imgInput) {
+    imgInput.value = image.startsWith('data:image/') ? '[已上传本地图片]' : image;
+  }
+  const blurInput = document.getElementById('wallpaperBlurInput');
+  const blurVal = document.getElementById('wallpaperBlurVal');
+  if (blurInput) blurInput.value = String(blur);
+  if (blurVal) blurVal.textContent = `${blur}px`;
+}
+
+async function saveWallpaperSettings(patch) {
+  try {
+    const data = await fetchJson('/api/settings', {
+      method: 'PUT',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(patch)
+    });
+    for (const k of ['wallpaperMode', 'wallpaperColor', 'wallpaperImage', 'wallpaperBlur']) {
+      if (Object.prototype.hasOwnProperty.call(data, k)) {
+        state.settings[k] = data[k];
+        state.settingsRevision[k] = (state.settingsRevision[k] || 0) + 1;
+      }
+    }
+    syncWallpaperControls();
+    refreshNewTabPages();
+  } catch (err) {
+    showNotice(err?.message || '壁纸设置保存失败，请重试。');
+  }
+}
+
+function handleWallpaperFileUpload(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const rawDataUrl = String(reader.result || '');
+    if (!rawDataUrl.startsWith('data:image/')) {
+      showNotice('请选择有效的图片文件。');
+      return;
+    }
+    if (rawDataUrl.length <= 450 * 1024) {
+      saveWallpaperSettings({ wallpaperMode: 'image', wallpaperImage: rawDataUrl });
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1920;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressed = canvas.toDataURL('image/jpeg', 0.82);
+      saveWallpaperSettings({ wallpaperMode: 'image', wallpaperImage: compressed });
+    };
+    img.onerror = () => showNotice('图片读取失败，请更换图片重试。');
+    img.src = rawDataUrl;
+  };
+  reader.readAsDataURL(file);
+}
+
+function syncRestoreSessionControl() {
+  const btn = document.getElementById('restoreSessionToggle');
+  const enabled = state.settings.restoreSession !== false;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(RESTORE_SESSION_FLAG_KEY, enabled ? '1' : '0');
+      if (!enabled) localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+  } catch {}
+  if (!btn) return;
+  btn.textContent = enabled ? '已开启' : '已关闭';
+  btn.setAttribute('aria-checked', enabled ? 'true' : 'false');
+}
+
+function syncUserAgentControls() {
+  const sel = document.getElementById('userAgentModeSelect');
+  const row = document.getElementById('customUaRow');
+  const input = document.getElementById('customUaInput');
+  const mode = state.settings.userAgentMode || 'auto';
+  if (sel) sel.value = mode;
+  if (row) row.style.display = mode === 'custom' ? 'flex' : 'none';
+  if (input && document.activeElement !== input) input.value = state.settings.customUserAgent || '';
+}
+
+function serializeBookmarksHtml(bookmarks) {
+  const groups = {};
+  (Array.isArray(bookmarks) ? bookmarks : []).forEach((b) => {
+    const cat = b.category || '常用网站';
+    if (!groups[cat]) groups[cat] = [];
+    groups[cat].push(b);
+  });
+  const lines = [
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+    '<TITLE>Aurora Bookmarks</TITLE>',
+    '<H1>极光浏览器书签</H1>',
+    '<DL><p>'
+  ];
+  Object.entries(groups).forEach(([cat, items]) => {
+    lines.push(`    <DT><H3>${escapeHtml(cat)}</H3>`);
+    lines.push('    <DL><p>');
+    items.forEach((b) => {
+      lines.push(`        <DT><A HREF="${escapeHtml(b.url)}">${escapeHtml(b.title || b.url)}</A>`);
+    });
+    lines.push('    </DL><p>');
+  });
+  lines.push('</DL><p>');
+  return lines.join('\n');
+}
+
+function parseBookmarksImportText(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return [];
+  if (raw.startsWith('[') || raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.bookmarks) ? parsed.bookmarks : [];
+      return list
+        .filter((b) => b && typeof b.url === 'string' && /^https?:\/\//i.test(b.url.trim()))
+        .map((b) => ({
+          title: String(b.title || '').trim(),
+          url: b.url.trim(),
+          category: String(b.category || '导入书签').trim(),
+          color: typeof b.color === 'string' ? b.color : undefined
+        }));
+    } catch {}
+  }
+  const items = [];
+  let currentCategory = '导入书签';
+  const decodeEnt = (s) => String(s || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'");
+  const tokenRe = /<h3[^>]*>([\s\S]*?)<\/h3>|<a\s+[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = tokenRe.exec(raw)) !== null) {
+    if (match[1] !== undefined) {
+      const cat = decodeEnt(match[1].replace(/<[^>]+>/g, '')).trim();
+      if (cat) currentCategory = cat.slice(0, 20);
+    } else if (match[2]) {
+      const url = decodeEnt(match[2]).trim();
+      if (/^https?:\/\//i.test(url)) {
+        const title = decodeEnt((match[3] || '').replace(/<[^>]+>/g, '')).trim();
+        items.push({ title: title || url, url, category: currentCategory });
+      }
+    }
+  }
+  return items;
+}
+
+function triggerTextDownload(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportBookmarksAs(format) {
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  if (format === 'html') {
+    triggerTextDownload(`aurora-bookmarks-${stamp}.html`, serializeBookmarksHtml(state.bookmarks), 'text/html;charset=utf-8');
+    showNotice(`已导出 ${state.bookmarks.length} 条书签（HTML 格式）。`);
+  } else {
+    const payload = JSON.stringify({ exportedAt: new Date().toISOString(), bookmarks: state.bookmarks }, null, 2);
+    triggerTextDownload(`aurora-bookmarks-${stamp}.json`, payload, 'application/json;charset=utf-8');
+    showNotice(`已导出 ${state.bookmarks.length} 条书签（JSON 格式）。`);
+  }
+}
+
+async function handleImportBookmarksFile(file) {
+  if (!file) return;
+  const statusEl = document.getElementById('bookmarkTransferStatus');
+  try {
+    const text = await file.text();
+    const items = parseBookmarksImportText(text);
+    if (!items.length) {
+      const msg = '未在文件中识别到有效的 http/https 书签。';
+      if (statusEl) statusEl.textContent = msg;
+      showNotice(msg);
+      return;
+    }
+    const data = await fetchJson('/api/bookmarks/import', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ items: items.slice(0, 500), mode: 'merge' })
+    });
+    if (Array.isArray(data.bookmarks)) {
+      state.bookmarks = data.bookmarks;
+      renderBookmarkBar();
+      refreshNewTabPages();
+      if (state.ui.sidebarOpen && state.ui.sidebarPanel === 'bookmarks') renderSidebar();
+    }
+    const msg = `导入完成：新增 ${data.imported} 条，跳过重复/无效 ${data.skipped} 条（共 ${data.total} 条）。`;
+    if (statusEl) statusEl.textContent = msg;
+    showNotice(msg);
+  } catch (err) {
+    const msg = err?.message || '书签导入失败，请检查文件格式。';
+    if (statusEl) statusEl.textContent = msg;
+    showNotice(msg);
+  }
+}
+
 function syncPreferenceControls() {
+  if (typeof syncSearchEngineSelectOptions === 'function') syncSearchEngineSelectOptions();
   const engine = document.getElementById('menuSearchEngine');
   const theme = document.getElementById('settingsThemeSelect');
   const sleep = document.getElementById('tabSleepMinutesSelect');
   if (engine) engine.value = state.settings.searchEngine || 'bing';
   if (theme) theme.value = state.settings.theme || 'system';
   if (sleep) sleep.value = String(Number(state.settings.autoSleepMinutes) || 0);
+  if (typeof renderCustomSearchEnginesList === 'function') renderCustomSearchEnginesList();
+  if (typeof syncWallpaperControls === 'function') syncWallpaperControls();
+  if (typeof syncRestoreSessionControl === 'function') syncRestoreSessionControl();
+  if (typeof syncUserAgentControls === 'function') syncUserAgentControls();
   if (typeof syncCustomSelects === 'function') syncCustomSelects();
 }
 
@@ -5186,6 +5937,119 @@ async function saveCertNames() {
 }
 
 document.getElementById('menuSearchEngine').addEventListener('change', (e) => setPreference('searchEngine', e.target.value));
+const addCustomEngineBtnEl = document.getElementById('addCustomEngineBtn');
+if (addCustomEngineBtnEl) addCustomEngineBtnEl.onclick = handleAddCustomSearchEngine;
+const customEngineUrlInputEl = document.getElementById('customEngineUrlInput');
+if (customEngineUrlInputEl) {
+  customEngineUrlInputEl.onkeydown = (e) => {
+    if (isComposingKey(e)) return;
+    if (e.key === 'Enter') handleAddCustomSearchEngine();
+  };
+}
+
+document.querySelectorAll('#wallpaperModeSegmented [data-wallpaper-mode]').forEach((btn) => {
+  btn.onclick = () => saveWallpaperSettings({ wallpaperMode: btn.getAttribute('data-wallpaper-mode') });
+});
+const wpColorInputEl = document.getElementById('wallpaperColorInput');
+if (wpColorInputEl) {
+  wpColorInputEl.onchange = () => saveWallpaperSettings({ wallpaperMode: 'color', wallpaperColor: wpColorInputEl.value });
+}
+document.querySelectorAll('#wallpaperSwatches [data-wp-color]').forEach((sw) => {
+  sw.onclick = () => saveWallpaperSettings({ wallpaperMode: 'color', wallpaperColor: sw.getAttribute('data-wp-color') });
+});
+const saveWpImgBtnEl = document.getElementById('saveWallpaperImageBtn');
+if (saveWpImgBtnEl) {
+  saveWpImgBtnEl.onclick = () => {
+    const val = (document.getElementById('wallpaperImageInput')?.value || '').trim();
+    if (!val || val === '[已上传本地图片]') return;
+    saveWallpaperSettings({ wallpaperMode: 'image', wallpaperImage: val });
+  };
+}
+const uploadWpBtnEl = document.getElementById('uploadWallpaperBtn');
+const wpFileInputEl = document.getElementById('wallpaperFileInput');
+if (uploadWpBtnEl && wpFileInputEl) {
+  uploadWpBtnEl.onclick = () => wpFileInputEl.click();
+  wpFileInputEl.onchange = () => {
+    const f = wpFileInputEl.files?.[0];
+    wpFileInputEl.value = '';
+    if (f) handleWallpaperFileUpload(f);
+  };
+}
+const wpBlurInputEl = document.getElementById('wallpaperBlurInput');
+if (wpBlurInputEl) {
+  wpBlurInputEl.oninput = () => {
+    const v = Number(wpBlurInputEl.value) || 0;
+    const label = document.getElementById('wallpaperBlurVal');
+    if (label) label.textContent = `${v}px`;
+  };
+  wpBlurInputEl.onchange = () => saveWallpaperSettings({ wallpaperBlur: Number(wpBlurInputEl.value) || 0 });
+}
+
+const restoreSessionBtnEl = document.getElementById('restoreSessionToggle');
+if (restoreSessionBtnEl) {
+  restoreSessionBtnEl.onclick = async () => {
+    const next = state.settings.restoreSession === false;
+    try {
+      await writeSetting('restoreSession', next);
+      state.settings.restoreSession = next;
+      syncRestoreSessionControl();
+      if (next) persistTabSession();
+      showNotice(next ? '已开启启动时恢复上次标签页。' : '已关闭启动时恢复标签页。');
+    } catch {
+      showNotice('设置保存失败，请重试。');
+    }
+  };
+}
+
+const uaModeSelEl = document.getElementById('userAgentModeSelect');
+if (uaModeSelEl) {
+  uaModeSelEl.addEventListener('change', async (e) => {
+    const nextMode = e.target.value;
+    state.settings.userAgentMode = nextMode;
+    syncUserAgentControls();
+    syncCustomSelects();
+    try {
+      await writeSetting('userAgentMode', nextMode);
+      showNotice('User-Agent 设置已更新，新打开的网页将生效。');
+    } catch {
+      showNotice('User-Agent 保存失败，请重试。');
+    }
+  });
+}
+const saveCustomUaBtnEl = document.getElementById('saveCustomUaBtn');
+if (saveCustomUaBtnEl) {
+  saveCustomUaBtnEl.onclick = async () => {
+    const val = (document.getElementById('customUaInput')?.value || '').trim();
+    try {
+      const data = await fetchJson('/api/settings', {
+        method: 'PUT',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ userAgentMode: 'custom', customUserAgent: val })
+      });
+      state.settings.userAgentMode = data.userAgentMode || 'custom';
+      state.settings.customUserAgent = data.customUserAgent || val;
+      syncUserAgentControls();
+      showNotice('自定义 User-Agent 已保存。');
+    } catch (err) {
+      showNotice(err?.message || '自定义 User-Agent 保存失败。');
+    }
+  };
+}
+
+const exportBmHtmlBtn = document.getElementById('exportBookmarksHtmlBtn');
+if (exportBmHtmlBtn) exportBmHtmlBtn.onclick = () => exportBookmarksAs('html');
+const exportBmJsonBtn = document.getElementById('exportBookmarksJsonBtn');
+if (exportBmJsonBtn) exportBmJsonBtn.onclick = () => exportBookmarksAs('json');
+const importBmBtn = document.getElementById('importBookmarksBtn');
+const importBmFileInput = document.getElementById('importBookmarksFileInput');
+if (importBmBtn && importBmFileInput) {
+  importBmBtn.onclick = () => importBmFileInput.click();
+  importBmFileInput.onchange = () => {
+    const f = importBmFileInput.files?.[0];
+    importBmFileInput.value = '';
+    if (f) handleImportBookmarksFile(f);
+  };
+}
 
 function showDialog(id) {
   const dialog = document.getElementById(id);
@@ -6254,7 +7118,10 @@ function init() {
     state.startup.authenticated = true;
     setStartupIssue('auth', '');
     setStartupIssue('startup', '');
-    if (!state.tabs.length) createTab('fn://newtab');
+    if (!state.tabs.length) {
+      const restored = typeof restoreSavedTabSession === 'function' && restoreSavedTabSession();
+      if (!restored) createTab('fn://newtab');
+    }
     const loadPart = async (key, label, load) => {
       try {
         await load();

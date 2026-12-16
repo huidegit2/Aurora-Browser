@@ -188,17 +188,106 @@ const DEFAULT_BOOKMARKS = [
 
 const DEFAULT_SETTINGS = {
     searchEngine: 'bing',
+    customSearchEngines: [],
     theme: 'system',
     homepageMode: 'dashboard',
+    wallpaperMode: 'default',
+    wallpaperColor: '#0f172a',
+    wallpaperImage: '',
+    wallpaperBlur: 0,
+    restoreSession: true,
+    userAgentMode: 'auto',
+    customUserAgent: '',
     maxHistory: 200,
     allowPrivateNetworkProxy: false,
     autoSleepMinutes: 0
 };
 
+const USER_AGENT_PRESETS = {
+    'desktop-chrome': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'desktop-safari': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+    'mobile-iphone': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    'mobile-android': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+};
+const VALID_UA_MODES = new Set(['auto', 'custom', ...Object.keys(USER_AGENT_PRESETS)]);
+const VALID_WALLPAPER_MODES = new Set(['default', 'color', 'image']);
+const MAX_WALLPAPER_IMAGE_LEN = 2 * 1024 * 1024;
+let activeUserAgent = '';
+
+function resolveEffectiveUserAgent(settings) {
+    const mode = settings && typeof settings.userAgentMode === 'string' ? settings.userAgentMode : 'auto';
+    if (mode === 'auto') return '';
+    if (mode === 'custom') {
+        return typeof settings.customUserAgent === 'string' ? settings.customUserAgent.replace(/[\r\n]+/g, ' ').trim().slice(0, 512) : '';
+    }
+    return USER_AGENT_PRESETS[mode] || '';
+}
+
+function validateWallpaperImage(raw) {
+    if (typeof raw !== 'string') return { ok: false, error: '壁纸地址格式无效' };
+    const value = raw.trim();
+    if (!value) return { ok: true, value: '' };
+    if (value.length > MAX_WALLPAPER_IMAGE_LEN) return { ok: false, error: '壁纸图片过大，请控制在 1.5MB 以内' };
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=\s]+$/i.test(value)) {
+        return { ok: true, value: value.replace(/\s+/g, '') };
+    }
+    try {
+        const parsed = new URL(value);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return { ok: true, value };
+        }
+    } catch {}
+    return { ok: false, error: '壁纸仅支持 http(s) 图片链接或上传本地图片' };
+}
+
+const BUILTIN_SEARCH_ENGINES = new Set(['bing', 'baidu', 'google', 'duckduckgo']);
+
+function normalizeCustomSearchEngines(list) {
+    if (!Array.isArray(list)) return { ok: false, error: 'customSearchEngines must be an array' };
+    if (list.length > 20) return { ok: false, error: '最多添加 20 个自定义搜索引擎' };
+    const seen = new Set();
+    const engines = [];
+    for (const item of list) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            return { ok: false, error: '自定义搜索引擎格式无效' };
+        }
+        const id = typeof item.id === 'string' ? item.id.trim() : '';
+        const name = typeof item.name === 'string' ? item.name.trim() : '';
+        const url = typeof item.url === 'string' ? item.url.trim() : '';
+        if (!/^custom-[a-zA-Z0-9_-]{1,40}$/.test(id) || seen.has(id)) {
+            return { ok: false, error: '自定义搜索引擎标识无效或重复' };
+        }
+        if (!name || name.length > 32) {
+            return { ok: false, error: '搜索引擎名称需为 1-32 个字符' };
+        }
+        if (!url || url.length > 512) {
+            return { ok: false, error: '搜索地址不能为空且不能超过 512 个字符' };
+        }
+        let parsed;
+        try {
+            const sample = url.replace(/%s|\{q\}/gi, 'aurora');
+            parsed = new URL(sample);
+        } catch {
+            return { ok: false, error: `搜索地址格式无效：${name}` };
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return { ok: false, error: '搜索地址仅支持 http:// 或 https://' };
+        }
+        const keyword = typeof item.keyword === 'string' ? item.keyword.trim().toLowerCase() : '';
+        if (keyword && !/^[a-z0-9_-]{1,12}$/.test(keyword)) {
+            return { ok: false, error: '快捷关键字仅支持 1-12 位字母、数字、下划线或短横线' };
+        }
+        seen.add(id);
+        engines.push(keyword ? { id, name, url, keyword } : { id, name, url });
+    }
+    return { ok: true, engines };
+}
+
 readJson(BOOKMARKS_FILE, DEFAULT_BOOKMARKS);
 readJson(HISTORY_FILE, []);
 const initSettings = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
 if (!ENV_PRIVATE_NETWORK_PROXY_LOCKED) allowPrivateNetworkProxy = initSettings.allowPrivateNetworkProxy === true;
+activeUserAgent = resolveEffectiveUserAgent(initSettings);
 if (!ENV_AUTH_TOKEN) {
     if (typeof initSettings.authPasswordHash === 'string' && initSettings.authPasswordHash.startsWith('scrypt$')) {
         activePasswordHash = initSettings.authPasswordHash;
@@ -232,6 +321,7 @@ const tlsManager = createTlsManager({
 const handleLiteProxy = createLiteProxy({
     tokenParam: TOKEN_PARAM,
     allowPrivateNetworkProxy: () => allowPrivateNetworkProxy,
+    getUserAgent: () => activeUserAgent,
     resolveTarget: resolveTargetAddresses
 });
 
@@ -337,12 +427,12 @@ function sendJson(res, status, data, extraHeaders = {}) {
     res.end(JSON.stringify(data));
 }
 
-function parseBody(req) {
+function parseBody(req, maxBytes = 1024 * 1024) {
     return new Promise((resolve, reject) => {
         let body = '';
         req.on('data', (chunk) => {
             body += chunk;
-            if (body.length > 1024 * 1024) {
+            if (body.length > maxBytes) {
                 reject(new Error('Payload too large'));
                 req.destroy();
             }
@@ -501,6 +591,58 @@ async function handleApi(req, res, pathname, parsedUrl) {
         }
     }
 
+    if (pathname === '/api/bookmarks/import' && req.method === 'POST') {
+        const data = await parseBody(req, 3 * 1024 * 1024);
+        const rawItems = Array.isArray(data?.items) ? data.items : null;
+        if (!rawItems) return sendJson(res, 400, { error: 'items must be an array' });
+        if (rawItems.length > 500) return sendJson(res, 400, { error: '单次最多导入 500 条书签' });
+        const mode = data?.mode === 'replace' ? 'replace' : 'merge';
+        const existing = mode === 'replace' ? [] : readJson(BOOKMARKS_FILE, DEFAULT_BOOKMARKS);
+        const seenUrls = new Set(existing.map((b) => String(b.url || '').trim().toLowerCase()));
+        const palette = ['#165DFF', '#0FC6C2', '#FB7299', '#10A37F', '#4796E3', '#7B61FF', '#F59E0B'];
+        let imported = 0;
+        let skipped = 0;
+        const now = Date.now();
+        for (let i = 0; i < rawItems.length; i++) {
+            const raw = rawItems[i];
+            if (!raw || typeof raw !== 'object') { skipped++; continue; }
+            const rawUrl = String(raw.url || '').trim();
+            let parsed;
+            try {
+                parsed = new URL(rawUrl);
+            } catch {
+                skipped++;
+                continue;
+            }
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                skipped++;
+                continue;
+            }
+            const normalizedUrl = parsed.toString();
+            const key = normalizedUrl.toLowerCase();
+            if (seenUrls.has(key)) {
+                skipped++;
+                continue;
+            }
+            seenUrls.add(key);
+            const title = String(raw.title || parsed.hostname || '未命名网页').trim().slice(0, 40) || parsed.hostname;
+            const category = String(raw.category || '导入书签').trim().slice(0, 20) || '导入书签';
+            const color = typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color)
+                ? raw.color
+                : palette[(existing.length + i) % palette.length];
+            existing.push({
+                id: `bm-${now}-${i}`,
+                title,
+                url: normalizedUrl,
+                category,
+                color
+            });
+            imported++;
+        }
+        writeJson(BOOKMARKS_FILE, existing);
+        return sendJson(res, 200, { ok: true, imported, skipped, total: existing.length, bookmarks: existing });
+    }
+
     if (pathname.startsWith('/api/bookmarks/') && req.method === 'DELETE') {
         const id = decodeURIComponent(pathname.slice('/api/bookmarks/'.length));
         const list = readJson(BOOKMARKS_FILE, DEFAULT_BOOKMARKS).filter((b) => b.id !== id);
@@ -558,7 +700,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
             });
         }
         if (req.method === 'PUT') {
-            const patch = await parseBody(req);
+            const patch = await parseBody(req, 3 * 1024 * 1024);
             const hasPrivateNetworkPatch = Object.prototype.hasOwnProperty.call(patch, 'allowPrivateNetworkProxy');
             if (hasPrivateNetworkPatch && typeof patch.allowPrivateNetworkProxy !== 'boolean') {
                 return sendJson(res, 400, { error: 'allowPrivateNetworkProxy must be a boolean' });
@@ -569,6 +711,48 @@ async function handleApi(req, res, pathname, parsedUrl) {
             const hasTabSleepPatch = Object.prototype.hasOwnProperty.call(patch, 'autoSleepMinutes');
             if (hasTabSleepPatch && ![0, 15, 30, 60].includes(patch.autoSleepMinutes)) {
                 return sendJson(res, 400, { error: 'autoSleepMinutes must be 0, 15, 30 or 60' });
+            }
+            const hasCustomEnginesPatch = Object.prototype.hasOwnProperty.call(patch, 'customSearchEngines');
+            if (hasCustomEnginesPatch) {
+                const checkedEngines = normalizeCustomSearchEngines(patch.customSearchEngines);
+                if (!checkedEngines.ok) {
+                    return sendJson(res, 400, { error: checkedEngines.error });
+                }
+                patch.customSearchEngines = checkedEngines.engines;
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'restoreSession') && typeof patch.restoreSession !== 'boolean') {
+                return sendJson(res, 400, { error: 'restoreSession must be a boolean' });
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'wallpaperMode') && !VALID_WALLPAPER_MODES.has(patch.wallpaperMode)) {
+                return sendJson(res, 400, { error: 'wallpaperMode must be default, color or image' });
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'wallpaperColor')) {
+                if (typeof patch.wallpaperColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(patch.wallpaperColor)) {
+                    return sendJson(res, 400, { error: 'wallpaperColor must be a six-digit hex color' });
+                }
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'wallpaperImage')) {
+                const checkedImg = validateWallpaperImage(patch.wallpaperImage);
+                if (!checkedImg.ok) {
+                    return sendJson(res, 400, { error: checkedImg.error });
+                }
+                patch.wallpaperImage = checkedImg.value;
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'wallpaperBlur')) {
+                const blur = Number(patch.wallpaperBlur);
+                if (!Number.isFinite(blur) || blur < 0 || blur > 24) {
+                    return sendJson(res, 400, { error: 'wallpaperBlur must be between 0 and 24' });
+                }
+                patch.wallpaperBlur = Math.round(blur);
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'userAgentMode') && !VALID_UA_MODES.has(patch.userAgentMode)) {
+                return sendJson(res, 400, { error: 'userAgentMode is invalid' });
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'customUserAgent')) {
+                if (typeof patch.customUserAgent !== 'string' || patch.customUserAgent.length > 512) {
+                    return sendJson(res, 400, { error: 'customUserAgent must be a string up to 512 chars' });
+                }
+                patch.customUserAgent = patch.customUserAgent.replace(/[\r\n]+/g, ' ').trim();
             }
             const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
             // Ignore the removed download preference and internal auth fields from client patches.
@@ -595,6 +779,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
                 delete current.authPassword;
             }
             const updated = { ...current, ...patch };
+            const validEngines = Array.isArray(updated.customSearchEngines) ? updated.customSearchEngines : [];
+            if (
+                typeof updated.searchEngine !== 'string' ||
+                (!BUILTIN_SEARCH_ENGINES.has(updated.searchEngine) && !validEngines.some((e) => e.id === updated.searchEngine))
+            ) {
+                updated.searchEngine = 'bing';
+            }
             const previousPrivateNetworkPolicy = allowPrivateNetworkProxy;
             if (hasPrivateNetworkPatch && wispServerInstance) {
                 configureWispPrivateNetwork(wispServerInstance, patch.allowPrivateNetworkProxy);
@@ -608,6 +799,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
                 throw err;
             }
             if (hasPrivateNetworkPatch) allowPrivateNetworkProxy = patch.allowPrivateNetworkProxy;
+            activeUserAgent = resolveEffectiveUserAgent(updated);
             if (nextHash && nextSecret) {
                 activePasswordHash = nextHash;
                 activeSessionSecret = nextSecret;

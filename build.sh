@@ -84,6 +84,10 @@ mkdir -p "$STAGE_DIR/app/runtime"
 rm -f "$STAGE_DIR"/app/runtime/node "$STAGE_DIR"/app/runtime/node-*
 cp "$NODE_BIN" "$STAGE_DIR/app/runtime/node"
 chmod +x "$STAGE_DIR"/cmd/* "$STAGE_DIR/app/runtime/node"
+if [ -d "$STAGE_DIR/app/server/node_modules" ]; then
+    find "$STAGE_DIR/app/server/node_modules" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -iname 'README*' -o -iname 'CHANGELOG*' \) -delete 2>/dev/null || true
+    rm -rf "$STAGE_DIR/app/server/node_modules/@mercuryworkshop/epoxy-tls/minimal" 2>/dev/null || true
+fi
 
 python3 - "$STAGE_DIR/manifest" "$PLATFORM" "$VERSION" <<'PY'
 import sys

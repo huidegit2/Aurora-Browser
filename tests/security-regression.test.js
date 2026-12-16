@@ -954,3 +954,112 @@ test('transport-fetch handles >24KB response headers, preserves multi-Set-Cookie
     assert.equal(receivedPost.cl, '7');
     assert.equal(JSON.parse(echoed.body).echoed, 'a=1&b=2');
 });
+
+test('customSearchEngines validates http/https templates, rejects unsafe schemes, and falls back to bing on deletion', async t => {
+    const app = loadApp(t, 'fixture-pass');
+    const server = http.createServer(app.requestHandler);
+    const origin = await listen(server);
+    t.after(() => close(server));
+    const authHeaders = { origin, 'x-aurora-token': 'fixture-pass', 'content-type': 'application/json' };
+
+    // Reject javascript: scheme
+    const bad = await request(`${origin}/api/settings`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+            customSearchEngines: [{ id: 'custom-xss', name: 'XSS', url: 'javascript:alert(%s)' }]
+        })
+    });
+    assert.equal(bad.status, 400);
+
+    // Save valid custom engine and activate it
+    const saved = await request(`${origin}/api/settings`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+            customSearchEngines: [{ id: 'custom-searx', name: 'SearXNG', url: 'https://search.example.com/search?q=%s' }],
+            searchEngine: 'custom-searx'
+        })
+    });
+    assert.equal(saved.status, 200);
+    const savedJson = JSON.parse(saved.body);
+    assert.equal(savedJson.searchEngine, 'custom-searx');
+    assert.equal(savedJson.customSearchEngines.length, 1);
+    assert.equal(savedJson.customSearchEngines[0].name, 'SearXNG');
+
+    // Deleting active custom engine automatically falls back to bing
+    const deleted = await request(`${origin}/api/settings`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ customSearchEngines: [] })
+    });
+    assert.equal(deleted.status, 200);
+    const deletedJson = JSON.parse(deleted.body);
+    assert.equal(deletedJson.searchEngine, 'bing');
+    assert.deepEqual(deletedJson.customSearchEngines, []);
+});
+
+test('bookmark import deduplicates, rejects unsafe URLs, and wallpaper/UA/session settings validate strictly', async t => {
+    const app = loadApp(t, 'fixture-pass');
+    const server = http.createServer(app.requestHandler);
+    const origin = await listen(server);
+    t.after(() => close(server));
+    const authHeaders = { origin, 'x-aurora-token': 'fixture-pass', 'content-type': 'application/json' };
+
+    // 1) Bookmark import: merges valid items, skips javascript: and duplicates
+    const imp = await request(`${origin}/api/bookmarks/import`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+            mode: 'merge',
+            items: [
+                { title: 'FnOS', url: 'https://www.fnnas.com/', category: 'NAS' },
+                { title: 'Duplicate FnOS', url: 'https://www.fnnas.com/', category: 'NAS' },
+                { title: 'Bad JS', url: 'javascript:alert(1)', category: 'Bad' }
+            ]
+        })
+    });
+    assert.equal(imp.status, 200);
+    const impJson = JSON.parse(imp.body);
+    assert.equal(impJson.imported, 1);
+    assert.equal(impJson.skipped, 2);
+    assert.ok(impJson.bookmarks.some(b => b.url === 'https://www.fnnas.com/' && b.category === 'NAS'));
+
+    // 2) Wallpaper validation: reject javascript: image and bad hex color
+    const badWp = await request(`${origin}/api/settings`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ wallpaperMode: 'image', wallpaperImage: 'javascript:alert(1)' })
+    });
+    assert.equal(badWp.status, 400);
+
+    const badColor = await request(`${origin}/api/settings`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ wallpaperColor: 'red' })
+    });
+    assert.equal(badColor.status, 400);
+
+    // 3) Valid wallpaper, session restore, and UA sanitization (strips CRLF)
+    const okSettings = await request(`${origin}/api/settings`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+            wallpaperMode: 'color',
+            wallpaperColor: '#1e293b',
+            wallpaperBlur: 8,
+            restoreSession: false,
+            userAgentMode: 'custom',
+            customUserAgent: 'AuroraTest/1.0\r\nX-Injected: bad'
+        })
+    });
+    assert.equal(okSettings.status, 200);
+    const okJson = JSON.parse(okSettings.body);
+    assert.equal(okJson.wallpaperMode, 'color');
+    assert.equal(okJson.wallpaperColor, '#1e293b');
+    assert.equal(okJson.wallpaperBlur, 8);
+    assert.equal(okJson.restoreSession, false);
+    assert.equal(okJson.userAgentMode, 'custom');
+    assert.equal(okJson.customUserAgent.includes('\r'), false);
+    assert.equal(okJson.customUserAgent.includes('\n'), false);
+});

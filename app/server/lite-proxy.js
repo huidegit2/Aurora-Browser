@@ -79,7 +79,7 @@ function rewriteHtmlForLiteProxy(html, baseUrl) {
 
 const LITE_SANDBOX = 'sandbox allow-scripts allow-forms allow-downloads';
 
-function createLiteProxy({ tokenParam, timeoutMs = 20000, dnsTimeoutMs = 5000, maxHtmlBytes = 8 * 1024 * 1024, allowPrivateNetworkProxy = false, resolveTarget = resolveTargetAddresses }) {
+function createLiteProxy({ tokenParam, timeoutMs = 20000, dnsTimeoutMs = 5000, maxHtmlBytes = 8 * 1024 * 1024, allowPrivateNetworkProxy = false, getUserAgent = null, resolveTarget = resolveTargetAddresses }) {
     return async function handleLiteProxy(req, res, encodedPart, extraSearch) {
         // Response-level sandbox also protects a directly opened proxy URL.
         // Omitting allow-same-origin separates page scripts from our management UI.
@@ -153,7 +153,9 @@ function createLiteProxy({ tokenParam, timeoutMs = 20000, dnsTimeoutMs = 5000, m
             if (name.startsWith('x-forwarded-') || name.startsWith('x-trim-')) delete headers[name];
         }
         headers['host'] = parsed.host;
+        const overrideUa = typeof getUserAgent === 'function' ? String(getUserAgent() || '').trim() : '';
         headers['user-agent'] =
+            overrideUa ||
             headers['user-agent'] ||
             'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36';
 

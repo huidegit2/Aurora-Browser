@@ -2244,3 +2244,89 @@ test('sw.js strips modern framing/isolation headers and guarantees COEP/CORP on 
   assert.equal(noContent.status, 204);
   assert.equal(noContent.headers.get('cross-origin-resource-policy'), 'same-origin');
 });
+
+test('resolveSearch and getHeroEngineMeta support custom search engines with %s, {q}, and suffix append', () => {
+  const h = harness();
+  for (const name of ['getCustomSearchEngines', 'getAllSearchEngineKeys', 'resolveSearch', 'getHeroEngineMeta']) {
+    vm.runInContext(applicationFunction(name), h.context);
+  }
+  h.state.settings.customSearchEngines = [
+    { id: 'custom-searx', name: 'SearXNG', url: 'https://search.example.com/search?q=%s&lang=zh' },
+    { id: 'custom-kagi', name: 'Kagi', url: 'https://kagi.com/search?q={q}' },
+    { id: 'custom-prefix', name: 'Prefix', url: 'https://example.com/find?k=' }
+  ];
+
+  h.state.settings.searchEngine = 'custom-searx';
+  assert.deepEqual({ ...h.context.resolveSearch('极光 浏览器') }, {
+    name: 'SearXNG',
+    url: 'https://search.example.com/search?q=%E6%9E%81%E5%85%89%20%E6%B5%8F%E8%A7%88%E5%99%A8&lang=zh'
+  });
+  assert.equal(h.context.getHeroEngineMeta('custom-searx').label, 'SearXNG');
+
+  h.state.settings.searchEngine = 'custom-kagi';
+  assert.equal(h.context.resolveSearch('nas').url, 'https://kagi.com/search?q=nas');
+
+  h.state.settings.searchEngine = 'custom-prefix';
+  assert.equal(h.context.resolveSearch('fnos').url, 'https://example.com/find?k=fnos');
+
+  assert.deepEqual(
+    Array.from(h.context.getAllSearchEngineKeys()),
+    ['bing', 'baidu', 'google', 'duckduckgo', 'custom-searx', 'custom-kagi', 'custom-prefix']
+  );
+});
+
+test('search bangs, bookmark HTML/JSON import-export, and User-Agent presets work reliably', () => {
+  const h = harness();
+  for (const name of ['resolveSearch', 'getEffectiveUserAgent', 'serializeBookmarksHtml', 'parseBookmarksImportText']) {
+    vm.runInContext(applicationFunction(name), h.context);
+  }
+  h.state.settings.customSearchEngines = [
+    { id: 'custom-sx', name: 'SearXNG', keyword: 'sx', url: 'https://sx.example.com/search?q=%s' }
+  ];
+
+  // Built-in bangs (with and without !) + custom engine keyword bang
+  assert.deepEqual({ ...h.context.resolveSearch('gh aurora browser') }, {
+    name: 'GitHub',
+    url: 'https://github.com/search?q=aurora%20browser'
+  });
+  assert.deepEqual({ ...h.context.resolveSearch('!bili 飞牛') }, {
+    name: 'Bilibili',
+    url: 'https://search.bilibili.com/all?keyword=%E9%A3%9E%E7%89%9B'
+  });
+  assert.deepEqual({ ...h.context.resolveSearch('sx fnos') }, {
+    name: 'SearXNG',
+    url: 'https://sx.example.com/search?q=fnos'
+  });
+
+  // Bookmark HTML export -> parse round-trip + ignore javascript: links
+  const exportedHtml = h.context.serializeBookmarksHtml([
+    { title: 'GitHub', url: 'https://github.com/', category: '开发工具' },
+    { title: 'Bilibili', url: 'https://www.bilibili.com/', category: '影音' }
+  ]);
+  assert.match(exportedHtml, /NETSCAPE-Bookmark-file-1/);
+  const parsedHtml = h.context.parseBookmarksImportText(
+    exportedHtml + '\n<DT><A HREF="javascript:alert(1)">Bad</A>'
+  );
+  assert.equal(parsedHtml.length, 2);
+  assert.deepEqual({ ...parsedHtml[0] }, { title: 'GitHub', url: 'https://github.com/', category: '开发工具' });
+  assert.deepEqual({ ...parsedHtml[1] }, { title: 'Bilibili', url: 'https://www.bilibili.com/', category: '影音' });
+
+  // Bookmark JSON import
+  const parsedJson = h.context.parseBookmarksImportText(JSON.stringify({
+    bookmarks: [
+      { title: 'FnOS', url: 'https://www.fnnas.com', category: 'NAS' },
+      { title: 'Bad', url: 'file:///etc/passwd', category: 'Bad' }
+    ]
+  }));
+  assert.equal(parsedJson.length, 1);
+  assert.equal(parsedJson[0].url, 'https://www.fnnas.com');
+
+  // Effective User-Agent
+  h.state.settings.userAgentMode = 'auto';
+  assert.equal(h.context.getEffectiveUserAgent(), '');
+  h.state.settings.userAgentMode = 'mobile-iphone';
+  assert.match(h.context.getEffectiveUserAgent(), /iPhone/);
+  h.state.settings.userAgentMode = 'custom';
+  h.state.settings.customUserAgent = 'MyCustomUA/2.0';
+  assert.equal(h.context.getEffectiveUserAgent(), 'MyCustomUA/2.0');
+});
