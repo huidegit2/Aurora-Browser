@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "stepTitle": "端口配置",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "可保持默认端口直接下一步；若与 NAS 现有服务冲突，请自定义 1024–65535 范围内的不同端口。安装后也可随时在「应用中心 → 极光浏览器 → 配置」中修改。"
+      },
+      {
+        "type": "text",
+        "field": "aurora_http_port",
+        "label": "HTTP 服务端口",
+        "initValue": "18920",
+        "placeholder": "默认 18920",
+        "helpText": "用于局域网下载根证书、轻量回退或反向代理后端（范围 1024–65535）",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入 HTTP 端口"
+          },
+          {
+            "pattern": "^[0-9]{4,5}$",
+            "message": "请输入 1024–65535 之间的纯数字端口"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "field": "aurora_https_port",
+        "label": "HTTPS 桌面入口端口",
+        "initValue": "18921",
+        "placeholder": "默认 18921",
+        "helpText": "用于飞牛桌面入口与 Scramjet 满血内核，需与 HTTP 端口不同（范围 1024–65535）",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入 HTTPS 端口"
+          },
+          {
+            "pattern": "^[0-9]{4,5}$",
+            "message": "请输入 1024–65535 之间的纯数字端口"
+          }
+        ]
+      }
+    ]
+  }
+]

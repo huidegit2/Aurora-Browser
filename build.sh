@@ -76,7 +76,7 @@ fi
 echo "==> [5/6] 隔离目录打包 (platform=${PLATFORM}, version=${VERSION})..."
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
-cp -a manifest ICON.PNG ICON_256.PNG app cmd config "$STAGE_DIR/"
+cp -a manifest ICON.PNG ICON_256.PNG app cmd config wizard "$STAGE_DIR/"
 mkdir -p "$STAGE_DIR/app/runtime"
 # Ship exactly one Node binary: drop the download-cache node-<arch> files
 # (and any stale runtime left by a previous arch build in this workspace)

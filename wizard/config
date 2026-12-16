@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "stepTitle": "端口配置",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "修改端口保存后将自动同步飞牛桌面图标入口；如服务仍在旧端口运行，请在应用中心重启「极光浏览器」生效。"
+      },
+      {
+        "type": "text",
+        "field": "aurora_http_port",
+        "label": "HTTP 服务端口",
+        "initValue": "18920",
+        "placeholder": "默认 18920",
+        "helpText": "用于局域网下载根证书、轻量回退或反向代理后端（范围 1024–65535）",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入 HTTP 端口"
+          },
+          {
+            "pattern": "^[0-9]{4,5}$",
+            "message": "请输入 1024–65535 之间的纯数字端口"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "field": "aurora_https_port",
+        "label": "HTTPS 桌面入口端口",
+        "initValue": "18921",
+        "placeholder": "默认 18921",
+        "helpText": "用于飞牛桌面入口与 Scramjet 满血内核，需与 HTTP 端口不同（范围 1024–65535）",
+        "rules": [
+          {
+            "required": true,
+            "message": "请输入 HTTPS 端口"
+          },
+          {
+            "pattern": "^[0-9]{4,5}$",
+            "message": "请输入 1024–65535 之间的纯数字端口"
+          }
+        ]
+      }
+    ]
+  }
+]

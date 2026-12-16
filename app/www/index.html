@@ -2752,6 +2752,7 @@
             <button class="btn" id="settingsDiagBtn" type="button">连接自检</button>
           </div>
           <div id="httpsDesc" class="https-desc">通过 HTTPS 地址打开极光浏览器可激活 Scramjet 内核（站点与视频兼容性最佳）。若使用自带证书，先在本设备安装并信任根证书；若已配置外部证书（或反向代理），可直接打开 HTTPS 地址：</div>
+          <div class="https-note" id="servicePortsInfo">当前监听端口：HTTP 18920 / HTTPS 18921（可在飞牛应用中心 → 极光浏览器 → 配置中自定义端口）</div>
           <div class="https-links">
             <a id="httpsUrlLink" href="#" target="_blank" rel="noopener">HTTPS 地址检测中…</a>
             <div id="httpsCaExtras" class="https-ca-extras">
@@ -7066,6 +7067,12 @@ async function loadStartupStatus() {
       port: status.https.port || 18921,
       mode: status.https.mode || 'ca'
     };
+  }
+  const portsInfoEl = document.getElementById('servicePortsInfo');
+  if (portsInfoEl) {
+    const httpPort = Number(status.httpPort) || 18920;
+    const httpsPort = Number(status.https?.port) || 18921;
+    portsInfoEl.textContent = `当前监听端口：HTTP ${httpPort} / HTTPS ${httpsPort}（可在飞牛应用中心 → 极光浏览器 → 配置中自定义端口）`;
   }
   const badge = document.getElementById('engineBadge');
   if (badge) badge.title = `内存占用: ${status.memoryMB} MB`;

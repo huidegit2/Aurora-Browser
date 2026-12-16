@@ -22,7 +22,12 @@ DATA_DIR="${DATA_SHARE_FIRST:-$VAR_DIR/data}"
 
 PID_FILE="$VAR_DIR/fn-browser.pid"
 LOG_FILE="$VAR_DIR/fn-browser.log"
-PORT="${TRIM_SERVICE_PORT:-${SERVICE_PORT:-18920}}"
+if [ -f "$VAR_DIR/ports.env" ]; then
+    # shellcheck disable=SC1090
+    . "$VAR_DIR/ports.env" 2>/dev/null || true
+fi
+PORT="${AURORA_HTTP_PORT:-${TRIM_SERVICE_PORT:-${SERVICE_PORT:-18920}}}"
+HTTPS_PORT="${AURORA_HTTPS_PORT:-${HTTPS_PORT:-18921}}"
 
 mkdir -p "$VAR_DIR" 2>/dev/null || true
 mkdir -p "$DATA_DIR" 2>/dev/null || true
@@ -68,8 +73,9 @@ start_app() {
         fi
     fi
 
-    echo "[fn-browser] Starting with Node: $NODE_BIN" >> "$LOG_FILE" 2>/dev/null || true
+    echo "[fn-browser] Starting with Node: $NODE_BIN (HTTP: $PORT, HTTPS: $HTTPS_PORT)" >> "$LOG_FILE" 2>/dev/null || true
     PORT="$PORT" \
+    HTTPS_PORT="$HTTPS_PORT" \
     DATA_DIR="$DATA_DIR" \
     TRIM_DATA_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}" \
     CACHE_DIR="$VAR_DIR/sessions" \
@@ -94,7 +100,7 @@ start_app() {
         fi
     done
 
-    echo "fn-browser started successfully (PID: $pid, Port: $PORT)"
+    echo "fn-browser started successfully (PID: $pid, HTTP: $PORT, HTTPS: $HTTPS_PORT)"
     return 0
 }
 

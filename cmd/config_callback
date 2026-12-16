@@ -1,2 +1,51 @@
 #!/bin/bash
+
+### Config callback: validate and persist custom HTTP/HTTPS ports and sync desktop entry.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/app}"
+VAR_DIR="${TRIM_PKGVAR:-/tmp/fn-browser}"
+
+mkdir -p "$VAR_DIR" 2>/dev/null || true
+
+fail_port() {
+    local msg="$1"
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        echo "$msg" > "$TRIM_TEMP_LOGFILE" 2>/dev/null || true
+    fi
+    echo "$msg" >&2
+    exit 1
+}
+
+is_valid_port() {
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]
+}
+
+HTTP_PORT="${aurora_http_port:-18920}"
+HTTPS_PORT="${aurora_https_port:-18921}"
+
+if ! is_valid_port "$HTTP_PORT"; then
+    fail_port "HTTP 端口无效（需为 1024–65535 之间的数字）：$HTTP_PORT"
+fi
+if ! is_valid_port "$HTTPS_PORT"; then
+    fail_port "HTTPS 端口无效（需为 1024–65535 之间的数字）：$HTTPS_PORT"
+fi
+if [ "$HTTP_PORT" = "$HTTPS_PORT" ]; then
+    fail_port "HTTP 端口与 HTTPS 端口不能相同（当前均为 $HTTP_PORT）"
+fi
+
+cat > "$VAR_DIR/ports.env" <<EOF
+AURORA_HTTP_PORT=$HTTP_PORT
+AURORA_HTTPS_PORT=$HTTPS_PORT
+EOF
+chmod 644 "$VAR_DIR/ports.env" 2>/dev/null || true
+
+UI_CONFIG="$APP_DIR/ui/config"
+if [ -f "$UI_CONFIG" ]; then
+    sed -i -E "s/\"port\"[[:space:]]*:[[:space:]]*\"[0-9]+\"/\"port\": \"$HTTPS_PORT\"/g" "$UI_CONFIG" 2>/dev/null || true
+fi
+
 exit 0

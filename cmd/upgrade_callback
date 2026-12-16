@@ -1,2 +1,18 @@
 #!/bin/bash
+
+### Upgrade callback: preserve previously configured custom HTTPS port in app/ui/config.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/app}"
+VAR_DIR="${TRIM_PKGVAR:-/tmp/fn-browser}"
+
+if [ -f "$VAR_DIR/ports.env" ]; then
+    # shellcheck disable=SC1090
+    . "$VAR_DIR/ports.env" 2>/dev/null || true
+    UI_CONFIG="$APP_DIR/ui/config"
+    if [ -n "${AURORA_HTTPS_PORT:-}" ] && [ -f "$UI_CONFIG" ]; then
+        sed -i -E "s/\"port\"[[:space:]]*:[[:space:]]*\"[0-9]+\"/\"port\": \"$AURORA_HTTPS_PORT\"/g" "$UI_CONFIG" 2>/dev/null || true
+    fi
+fi
+
 exit 0

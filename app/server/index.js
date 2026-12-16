@@ -555,6 +555,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         return sendJson(res, 200, {
             ok: true,
             engine: engineMode,
+            httpPort: PORT,
             privateNetworkProxy: allowPrivateNetworkProxy,
             privateNetworkProxyLocked: ENV_PRIVATE_NETWORK_PROXY_LOCKED,
             https: { enabled: hs.enabled, port: hs.port, mode: hs.mode },

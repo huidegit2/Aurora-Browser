@@ -1,22 +1,55 @@
 #!/bin/bash
 
-### This script is called after the package files are extracted.
-### Create the runtime directories the app needs (session cache and
-### data dir). This must never fail the install: no `set -e`, every
-### step is best-effort, and the script always exits 0. cmd/main
-### also runs `mkdir -p` for the same directories on every start
-### as a fallback, so a miss here is not fatal.
+### Install callback: initialize runtime directories and apply wizard ports.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
+APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/app}"
 VAR_DIR="${TRIM_PKGVAR:-/tmp/fn-browser}"
-
-# TRIM_DATA_SHARE_PATHS is a colon-separated list of share paths;
-# the app uses the first entry (same pattern as the official docs'
-# example main script).
 DATA_SHARE_FIRST="${TRIM_DATA_SHARE_PATHS%%:*}"
 DATA_DIR="${DATA_SHARE_FIRST:-$VAR_DIR/data}"
 
 mkdir -p "$VAR_DIR/sessions" 2>/dev/null || true
 mkdir -p "$DATA_DIR" 2>/dev/null || true
 chmod 755 "$VAR_DIR" 2>/dev/null || true
+
+fail_port() {
+    local msg="$1"
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        echo "$msg" > "$TRIM_TEMP_LOGFILE" 2>/dev/null || true
+    fi
+    echo "$msg" >&2
+    exit 1
+}
+
+is_valid_port() {
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]
+}
+
+HTTP_PORT="${aurora_http_port:-18920}"
+HTTPS_PORT="${aurora_https_port:-18921}"
+
+if ! is_valid_port "$HTTP_PORT"; then
+    fail_port "HTTP 端口无效（需为 1024–65535 之间的数字）：$HTTP_PORT"
+fi
+if ! is_valid_port "$HTTPS_PORT"; then
+    fail_port "HTTPS 端口无效（需为 1024–65535 之间的数字）：$HTTPS_PORT"
+fi
+if [ "$HTTP_PORT" = "$HTTPS_PORT" ]; then
+    fail_port "HTTP 端口与 HTTPS 端口不能相同（当前均为 $HTTP_PORT）"
+fi
+
+cat > "$VAR_DIR/ports.env" <<EOF
+AURORA_HTTP_PORT=$HTTP_PORT
+AURORA_HTTPS_PORT=$HTTPS_PORT
+EOF
+chmod 644 "$VAR_DIR/ports.env" 2>/dev/null || true
+
+UI_CONFIG="$APP_DIR/ui/config"
+if [ -f "$UI_CONFIG" ]; then
+    sed -i -E "s/\"port\"[[:space:]]*:[[:space:]]*\"[0-9]+\"/\"port\": \"$HTTPS_PORT\"/g" "$UI_CONFIG" 2>/dev/null || true
+fi
 
 exit 0
