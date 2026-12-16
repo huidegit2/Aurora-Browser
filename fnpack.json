@@ -415,6 +415,22 @@
               "size": 41767912
             }
           }
+        },
+        "1.0.39": {
+          "changelog": "极光浏览器 Aurora v1.0.39\n\n- feat: 新增飞牛原生自定义端口向导（安装/配置/升级自动同步桌面入口） (7399ced)\n- chore: update fnpack.json for v1.0.38 [skip ci] (da94e24)",
+          "updated_at": "2026-12-16T09:24:44+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.39/fn-browser-arm64.fpk",
+              "sha256": "443a3a5a3193341b36a8e9782360bc80552c89fc48d5442aa981cca5e353f51c",
+              "size": 41730231
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.39/fn-browser-x86_64.fpk",
+              "sha256": "cb7ef845f1cd36c1a765e2ea31d13de992134ed03798e7aff87abc893a2cc5dd",
+              "size": 41769603
+            }
+          }
         }
       }
     }
