@@ -367,6 +367,22 @@
               "size": 44058014
             }
           }
+        },
+        "1.0.36": {
+          "changelog": "极光浏览器 Aurora v1.0.36\n\n- fix(ui): 修复访问密码弹窗输入框被纵向压扁并优化弹窗尺寸 (efc02d8)",
+          "updated_at": "2026-12-16T08:44:24+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.36/fn-browser-arm64.fpk",
+              "sha256": "6287a1f264a56fb7e82266c69898a6c66f39e4da51c989b5139240f5bd908216",
+              "size": 44018316
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.36/fn-browser-x86_64.fpk",
+              "sha256": "fb88b6fe7ceda4c456cd5d20b87805017c48d2dcc101175843eb00956235b87f",
+              "size": 44059719
+            }
+          }
         }
       }
     }
