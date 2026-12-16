@@ -2330,3 +2330,50 @@ test('search bangs, bookmark HTML/JSON import-export, and User-Agent presets wor
   h.state.settings.customUserAgent = 'MyCustomUA/2.0';
   assert.equal(h.context.getEffectiveUserAgent(), 'MyCustomUA/2.0');
 });
+
+test('popup guards intercept empty window.open + location.href, detached anchor.click, and normalizeSearchEngineUrlInput auto-converts pasted search URLs', () => {
+  const h = harness();
+  for (const name of ['installFramePopupGuards', 'normalizeSearchEngineUrlInput']) {
+    vm.runInContext(applicationFunction(name), h.context);
+  }
+  const opened = [];
+  h.context.openTabFromFramePopup = (url) => opened.push(url);
+
+  // 1) Empty window.open('', '_blank') followed by popup.location.href = '...'
+  const listeners = [];
+  const AnchorCtor = function () {};
+  AnchorCtor.prototype.click = function () { opened.push('NATIVE_CLICK'); };
+  const fakeWin = {
+    open() { throw new Error('native open must not be called'); },
+    HTMLAnchorElement: AnchorCtor,
+    document: { addEventListener(type, fn, cap) { listeners.push({ type, fn, cap }); } }
+  };
+  h.context.installFramePopupGuards(fakeWin);
+
+  const popup = fakeWin.open('', '_blank');
+  popup.location.href = 'https://www.bilibili.com/video/BV1hJ1vzjEs9/';
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0], 'https://www.bilibili.com/video/BV1hJ1vzjEs9/');
+
+  // 2) Detached anchor programmatic click (Bilibili video card pattern)
+  const detachedAnchor = Object.create(AnchorCtor.prototype);
+  detachedAnchor.hasAttribute = () => false;
+  detachedAnchor.getAttribute = (k) => (k === 'target' ? '_blank' : k === 'scramjet-attr-href' ? 'https://www.bilibili.com/video/BV2test/' : '');
+  detachedAnchor.click();
+  assert.equal(opened.length, 2);
+  assert.equal(opened[1], 'https://www.bilibili.com/video/BV2test/');
+
+  // 3) Smart search URL normalization (no manual %s needed)
+  assert.equal(
+    h.context.normalizeSearchEngineUrlInput('https://www.zhihu.com/search?type=content&q=aurora'),
+    'https://www.zhihu.com/search?type=content&q=%s'
+  );
+  assert.equal(
+    h.context.normalizeSearchEngineUrlInput('https://search.bilibili.com/all?keyword=fnos'),
+    'https://search.bilibili.com/all?keyword=%s'
+  );
+  assert.equal(
+    h.context.normalizeSearchEngineUrlInput('https://kagi.com/search?q=%s'),
+    'https://kagi.com/search?q=%s'
+  );
+});

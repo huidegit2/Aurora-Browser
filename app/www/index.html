@@ -1461,7 +1461,85 @@
       transform: scale(0.96);
     }
   }
-  .modal-card-settings { width: min(520px, 95vw); }
+  .modal-card-settings { width: min(560px, 95vw); }
+  .settings-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-card-solid);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .settings-tabs::-webkit-scrollbar { display: none; }
+  .settings-tab-btn {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .settings-tab-btn:hover {
+    color: var(--text-primary);
+    background: var(--bg-tab);
+  }
+  .settings-tab-btn.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  .settings-pane {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .settings-pane.active {
+    display: flex;
+  }
+  .engine-preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .engine-preset-chip {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  }
+  .engine-preset-chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .engine-preset-chip.added {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .custom-engine-adv {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .custom-engine-adv summary {
+    cursor: pointer;
+    user-select: none;
+    margin-bottom: 6px;
+  }
   .modal-card-lock { width: min(440px, 92vw); }
   .modal-card-lock .modal-head {
     padding: 16px 22px;
@@ -2515,7 +2593,7 @@
 
   <!-- HTTP 模式引导条（仅非安全上下文且 HTTPS 可用时显示） -->
   <div id="httpsPromptBar" class="https-prompt-bar">
-    <span>当前通过 HTTP 访问（已启用轻量内核）；若需启用 Scramjet 满血内核，请先在设置中安装根证书再用 HTTPS 打开。</span>
+    <span>当前通过 HTTP 访问（已启用轻量内核）。若需满血内核，请使用系统浏览器 + 根证书打开 HTTPS，或通过 FN Connect / 正式域名访问（飞牛 App 内网内置页面不支持自签名证书）。</span>
     <span class="https-prompt-actions">
       <button type="button" class="https-prompt-btn-sub" id="httpsPromptSettingsBtn">证书设置</button>
       <a id="httpsPromptLink" class="https-prompt-btn" href="#" target="_blank" rel="noopener">HTTPS 打开</a>
@@ -2607,162 +2685,217 @@
         <span id="settingsTitle">设置</span>
         <button class="side-close" id="settingsCloseBtn" title="关闭">×</button>
       </div>
+      <div class="settings-tabs" id="settingsTabs" role="tablist" aria-label="设置分类">
+        <button type="button" class="settings-tab-btn active" role="tab" aria-selected="true" data-settings-tab="general">外观与习惯</button>
+        <button type="button" class="settings-tab-btn" role="tab" aria-selected="false" data-settings-tab="search">搜索引擎</button>
+        <button type="button" class="settings-tab-btn" role="tab" aria-selected="false" data-settings-tab="data">书签与标识</button>
+        <button type="button" class="settings-tab-btn" role="tab" aria-selected="false" data-settings-tab="security">安全与连接</button>
+      </div>
       <div class="modal-body">
-        <div class="settings-group">
-          <div class="settings-group-title">外观与搜索</div>
-          <div class="settings-row">
-            <span class="settings-label">默认搜索引擎</span>
-            <select id="menuSearchEngine" class="sr-only-select" aria-hidden="true" tabindex="-1">
-              <option value="bing">必应 Bing</option>
-              <option value="baidu">百度搜索</option>
-              <option value="google">Google</option>
-              <option value="duckduckgo">DuckDuckGo</option>
-            </select>
-            <button type="button" class="aurora-select-btn" data-select-target="menuSearchEngine" data-select-kind="engine" aria-haspopup="listbox" aria-expanded="false">
-              <span class="aurora-select-icon-slot"></span>
-              <span class="aurora-select-label">必应 Bing</span>
-              <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
+        <!-- Tab 1: 外观与习惯 -->
+        <div class="settings-pane active" data-settings-pane="general">
+          <div class="settings-group">
+            <div class="settings-group-title">主题与壁纸</div>
+            <div class="settings-row">
+              <span class="settings-label">界面主题</span>
+              <select id="settingsThemeSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
+                <option value="system">跟随系统</option>
+                <option value="light">浅色模式</option>
+                <option value="dark">深色模式</option>
+              </select>
+              <div class="segmented-control" id="settingsThemeSegmented" role="radiogroup" aria-label="界面主题">
+                <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-theme-val="system">跟随系统</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-val="light">浅色</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-val="dark">深色</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">启动页壁纸</span>
+              <div class="segmented-control" id="wallpaperModeSegmented" role="radiogroup" aria-label="启动页壁纸模式">
+                <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-wallpaper-mode="default">默认极光</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-wallpaper-mode="color">纯色</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-wallpaper-mode="image">图片</button>
+              </div>
+            </div>
+            <div class="wallpaper-sub" id="wallpaperColorPanel" style="display:none;">
+              <input type="color" id="wallpaperColorInput" class="wallpaper-color-picker" value="#0f172a" title="选择背景纯色">
+              <div class="wallpaper-swatches" id="wallpaperSwatches">
+                <button type="button" class="wallpaper-swatch" data-wp-color="#0f172a" style="background:#0f172a" title="深邃夜蓝"></button>
+                <button type="button" class="wallpaper-swatch" data-wp-color="#18181b" style="background:#18181b" title="炭黑"></button>
+                <button type="button" class="wallpaper-swatch" data-wp-color="#1e293b" style="background:#1e293b" title="石板蓝"></button>
+                <button type="button" class="wallpaper-swatch" data-wp-color="#064e3b" style="background:#064e3b" title="深墨绿"></button>
+                <button type="button" class="wallpaper-swatch" data-wp-color="#f8fafc" style="background:#f8fafc" title="极简浅灰"></button>
+                <button type="button" class="wallpaper-swatch" data-wp-color="#eef2ff" style="background:#eef2ff" title="淡雾紫"></button>
+              </div>
+            </div>
+            <div class="wallpaper-sub" id="wallpaperImagePanel" style="display:none;">
+              <div class="https-row" style="width:100%;">
+                <input id="wallpaperImageInput" class="settings-input" type="text" placeholder="输入图片 URL，或点击右侧上传本地图片" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn" id="saveWallpaperImageBtn">应用</button>
+                <button type="button" class="btn" id="uploadWallpaperBtn">上传</button>
+                <input type="file" id="wallpaperFileInput" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
+              </div>
+              <div class="wallpaper-blur-row">
+                <span class="settings-label">背景模糊</span>
+                <input type="range" id="wallpaperBlurInput" min="0" max="20" step="1" value="0">
+                <span class="https-note" id="wallpaperBlurVal">0px</span>
+              </div>
+            </div>
           </div>
-          <div class="custom-engine-box">
-            <div class="settings-label">自定义搜索引擎</div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">标签页与会话</div>
+            <div class="settings-row">
+              <span class="settings-label">启动时恢复上次打开的标签页</span>
+              <button type="button" class="btn" id="restoreSessionToggle" role="switch" aria-checked="true">已开启</button>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">后台标签页自动休眠</span>
+              <select id="tabSleepMinutesSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
+                <option value="0">关闭</option>
+                <option value="15">15 分钟</option>
+                <option value="30">30 分钟</option>
+                <option value="60">60 分钟</option>
+              </select>
+              <button type="button" class="aurora-select-btn" data-select-target="tabSleepMinutesSelect" aria-haspopup="listbox" aria-expanded="false">
+                <span class="aurora-select-icon-slot"></span>
+                <span class="aurora-select-label">关闭</span>
+                <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+            </div>
+            <div class="https-note" id="tabSleepStatus">休眠后会释放后台网页；切回时重新加载，未提交的内容可能丢失。也可点击标签上的休眠按钮或使用右键菜单。</div>
+          </div>
+        </div>
+
+        <!-- Tab 2: 搜索引擎 -->
+        <div class="settings-pane" data-settings-pane="search">
+          <div class="settings-group">
+            <div class="settings-group-title">默认搜索引擎</div>
+            <div class="settings-row">
+              <span class="settings-label">当前默认引擎</span>
+              <select id="menuSearchEngine" class="sr-only-select" aria-hidden="true" tabindex="-1">
+                <option value="bing">必应 Bing</option>
+                <option value="baidu">百度搜索</option>
+                <option value="google">Google</option>
+                <option value="duckduckgo">DuckDuckGo</option>
+              </select>
+              <button type="button" class="aurora-select-btn" data-select-target="menuSearchEngine" data-select-kind="engine" aria-haspopup="listbox" aria-expanded="false">
+                <span class="aurora-select-icon-slot"></span>
+                <span class="aurora-select-label">必应 Bing</span>
+                <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">一键添加热门引擎</div>
+            <div class="engine-preset-chips" id="enginePresetChips">
+              <button type="button" class="engine-preset-chip" data-preset-name="秘塔 AI" data-preset-kw="mt" data-preset-url="https://metaso.cn/?q=%s">+ 秘塔 AI</button>
+              <button type="button" class="engine-preset-chip" data-preset-name="Kagi" data-preset-kw="kg" data-preset-url="https://kagi.com/search?q=%s">+ Kagi</button>
+              <button type="button" class="engine-preset-chip" data-preset-name="Yandex" data-preset-kw="yd" data-preset-url="https://yandex.com/search/?text=%s">+ Yandex</button>
+              <button type="button" class="engine-preset-chip" data-preset-name="Startpage" data-preset-kw="sp" data-preset-url="https://www.startpage.com/do/search?q=%s">+ Startpage</button>
+              <button type="button" class="engine-preset-chip" data-preset-name="GitHub" data-preset-kw="gh" data-preset-url="https://github.com/search?q=%s">+ GitHub</button>
+              <button type="button" class="engine-preset-chip" data-preset-name="Bilibili" data-preset-kw="bili" data-preset-url="https://search.bilibili.com/all?keyword=%s">+ Bilibili</button>
+              <button type="button" class="engine-preset-chip" data-preset-name="知乎" data-preset-kw="zh" data-preset-url="https://www.zhihu.com/search?type=content&q=%s">+ 知乎</button>
+              <button type="button" class="engine-preset-chip" data-preset-name="小红书" data-preset-kw="xhs" data-preset-url="https://www.xiaohongshu.com/search_result?keyword=%s">+ 小红书</button>
+            </div>
             <div class="custom-engine-list" id="customEngineList"></div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">手动添加其他搜索网站</div>
             <div class="custom-engine-form">
               <input id="customEngineNameInput" class="settings-input custom-engine-name-input" type="text" maxlength="32" placeholder="名称，如 SearXNG" autocomplete="off" spellcheck="false">
-              <input id="customEngineKeywordInput" class="settings-input custom-engine-kw-input" type="text" maxlength="12" placeholder="短词(可选)" autocomplete="off" spellcheck="false">
-              <input id="customEngineUrlInput" class="settings-input custom-engine-url-input" type="url" maxlength="512" placeholder="地址，用 %s 代替关键词（如 https://.../search?q=%s）" autocomplete="off" spellcheck="false">
-              <button type="button" class="btn" id="addCustomEngineBtn">添加</button>
+              <input id="customEngineUrlInput" class="settings-input custom-engine-url-input" type="url" maxlength="512" placeholder="直接粘贴该网站任意搜索结果页网址即可" autocomplete="off" spellcheck="false">
+              <button type="button" class="btn btn-primary" id="addCustomEngineBtn">添加</button>
             </div>
-            <div class="https-note" id="customEngineStatus">支持 %s / {q} 占位符；地址栏与起始页内置快捷词：g(Google)、b(百度)、gh(GitHub)、bili(B站)、zh(知乎)、yt(YouTube)、wiki(维基)。</div>
-          </div>
-          <div class="settings-row">
-            <span class="settings-label">启动页壁纸</span>
-            <div class="segmented-control" id="wallpaperModeSegmented" role="radiogroup" aria-label="启动页壁纸模式">
-              <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-wallpaper-mode="default">默认极光</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-wallpaper-mode="color">纯色</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-wallpaper-mode="image">图片</button>
-            </div>
-          </div>
-          <div class="wallpaper-sub" id="wallpaperColorPanel" style="display:none;">
-            <input type="color" id="wallpaperColorInput" class="wallpaper-color-picker" value="#0f172a" title="选择背景纯色">
-            <div class="wallpaper-swatches" id="wallpaperSwatches">
-              <button type="button" class="wallpaper-swatch" data-wp-color="#0f172a" style="background:#0f172a" title="深邃夜蓝"></button>
-              <button type="button" class="wallpaper-swatch" data-wp-color="#18181b" style="background:#18181b" title="炭黑"></button>
-              <button type="button" class="wallpaper-swatch" data-wp-color="#1e293b" style="background:#1e293b" title="石板蓝"></button>
-              <button type="button" class="wallpaper-swatch" data-wp-color="#064e3b" style="background:#064e3b" title="深墨绿"></button>
-              <button type="button" class="wallpaper-swatch" data-wp-color="#f8fafc" style="background:#f8fafc" title="极简浅灰"></button>
-              <button type="button" class="wallpaper-swatch" data-wp-color="#eef2ff" style="background:#eef2ff" title="淡雾紫"></button>
-            </div>
-          </div>
-          <div class="wallpaper-sub" id="wallpaperImagePanel" style="display:none;">
-            <div class="https-row" style="width:100%;">
-              <input id="wallpaperImageInput" class="settings-input" type="text" placeholder="输入图片 URL，或点击右侧上传本地图片" autocomplete="off" spellcheck="false">
-              <button type="button" class="btn" id="saveWallpaperImageBtn">应用</button>
-              <button type="button" class="btn" id="uploadWallpaperBtn">上传</button>
-              <input type="file" id="wallpaperFileInput" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
-            </div>
-            <div class="wallpaper-blur-row">
-              <span class="settings-label">背景模糊</span>
-              <input type="range" id="wallpaperBlurInput" min="0" max="20" step="1" value="0">
-              <span class="https-note" id="wallpaperBlurVal">0px</span>
-            </div>
-          </div>
-          <div class="settings-row">
-            <span class="settings-label">启动时恢复上次打开的标签页</span>
-            <button type="button" class="btn" id="restoreSessionToggle" role="switch" aria-checked="true">已开启</button>
-          </div>
-          <div class="settings-row">
-            <span class="settings-label">User-Agent 标识</span>
-            <select id="userAgentModeSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
-              <option value="auto">跟随浏览器（默认）</option>
-              <option value="desktop-chrome">桌面版 Chrome (Win)</option>
-              <option value="desktop-safari">桌面版 Safari (macOS)</option>
-              <option value="mobile-iphone">移动版 Safari (iPhone)</option>
-              <option value="mobile-android">移动版 Chrome (Android)</option>
-              <option value="custom">自定义 UA</option>
-            </select>
-            <button type="button" class="aurora-select-btn" data-select-target="userAgentModeSelect" aria-haspopup="listbox" aria-expanded="false">
-              <span class="aurora-select-icon-slot"></span>
-              <span class="aurora-select-label">跟随浏览器（默认）</span>
-              <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-          </div>
-          <div class="https-row" id="customUaRow" style="display:none;">
-            <input id="customUaInput" class="settings-input" type="text" maxlength="512" placeholder="输入自定义 User-Agent 字符串..." autocomplete="off" spellcheck="false">
-            <button type="button" class="btn" id="saveCustomUaBtn">保存</button>
-          </div>
-          <div class="settings-row">
-            <span class="settings-label">书签导入 / 导出</span>
-            <div class="https-row">
-              <button type="button" class="btn" id="importBookmarksBtn">导入</button>
-              <button type="button" class="btn" id="exportBookmarksHtmlBtn">导出 HTML</button>
-              <button type="button" class="btn" id="exportBookmarksJsonBtn">导出 JSON</button>
-              <input type="file" id="importBookmarksFileInput" accept=".html,.htm,.json" style="display:none;">
-            </div>
-          </div>
-          <div class="https-note" id="bookmarkTransferStatus">支持导入 Chrome / Edge / Safari 导出的 HTML 书签文件或极光 JSON 备份（自动去重合并）。</div>
-          <div class="settings-row">
-            <span class="settings-label">界面主题</span>
-            <select id="settingsThemeSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
-              <option value="system">跟随系统</option>
-              <option value="light">浅色模式</option>
-              <option value="dark">深色模式</option>
-            </select>
-            <div class="segmented-control" id="settingsThemeSegmented" role="radiogroup" aria-label="界面主题">
-              <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-theme-val="system">跟随系统</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-val="light">浅色</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-val="dark">深色</button>
-            </div>
-          </div>
-          <div class="settings-row">
-            <span class="settings-label">后台标签页自动休眠</span>
-            <select id="tabSleepMinutesSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
-              <option value="0">关闭</option>
-              <option value="15">15 分钟</option>
-              <option value="30">30 分钟</option>
-              <option value="60">60 分钟</option>
-            </select>
-            <button type="button" class="aurora-select-btn" data-select-target="tabSleepMinutesSelect" aria-haspopup="listbox" aria-expanded="false">
-              <span class="aurora-select-icon-slot"></span>
-              <span class="aurora-select-label">关闭</span>
-              <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-          </div>
-          <div class="https-note" id="tabSleepStatus">休眠后会释放后台网页；切回时重新加载，未提交的内容可能丢失。也可点击标签上的休眠按钮或使用右键菜单。</div>
-        </div>
-
-        <div class="settings-group">
-          <div class="settings-group-title">安全与访问控制</div>
-          <div class="https-row">
-            <input id="authPassInput" class="settings-input" type="password" placeholder="输入新访问密码（至少 6 位，不可关闭）" autocomplete="new-password" spellcheck="false">
-            <button type="button" class="btn" id="saveAuthPassBtn">保存</button>
-            <button type="button" class="btn" id="logoutAuthBtn">退出登录</button>
-          </div>
-          <div class="https-note" id="authPassStatus">已开启强制访问保护，首次使用需设置密码。</div>
-          <div class="settings-row">
-            <div class="settings-label">允许通过 NAS 访问局域网网页与设备</div>
-            <button type="button" class="btn" id="privateNetworkProxyToggle" role="switch" aria-checked="false">已关闭</button>
-          </div>
-          <div class="https-note" id="privateNetworkProxyStatus">仅在可信网络启用；建议配合强密码使用。</div>
-        </div>
-
-        <div class="settings-group" id="menuHttps">
-          <div class="settings-group-head">
-            <span class="settings-group-title">HTTPS 与满血内核 (Scramjet)</span>
-            <button class="btn" id="settingsDiagBtn" type="button">连接自检</button>
-          </div>
-          <div id="httpsDesc" class="https-desc">通过 HTTPS 地址打开极光浏览器可激活 Scramjet 内核（站点与视频兼容性最佳）。若使用自带证书，先在本设备安装并信任根证书；若已配置外部证书（或反向代理），可直接打开 HTTPS 地址：</div>
-          <div class="https-note" id="servicePortsInfo">当前监听端口：HTTP 18920 / HTTPS 18921（可在飞牛应用中心 → 极光浏览器 → 配置中自定义端口）</div>
-          <div class="https-links">
-            <a id="httpsUrlLink" href="#" target="_blank" rel="noopener">HTTPS 地址检测中…</a>
-            <div id="httpsCaExtras" class="https-ca-extras">
-              <a href="/aurora-ca.mobileconfig">下载根证书（iPhone / iPad）</a>
-              <a href="/aurora-ca.crt">下载根证书（Windows / Android）</a>
+            <details class="custom-engine-adv">
+              <summary>高级选项：设置快捷短词（可选）</summary>
               <div class="https-row">
-                <input id="certNamesInput" class="settings-input" type="text" placeholder="额外域名，如 nas.example.com" autocomplete="off" spellcheck="false">
-                <button type="button" class="btn" id="saveCertNamesBtn">保存</button>
+                <input id="customEngineKeywordInput" class="settings-input" type="text" maxlength="12" placeholder="输入短词（如 sx），地址栏输「sx 关键词」直达" autocomplete="off" spellcheck="false">
               </div>
-              <div class="https-note">额外域名会一并写入服务器证书，保存后重启极光浏览器应用生效。</div>
+            </details>
+            <div class="https-note" id="customEngineStatus">提示：直接去目标网站随便搜一个词，把结果页网址粘贴进来即可自动识别，无需手动填写 %s。内置快捷词：g、b、gh、bili、zh、yt、wiki。</div>
+          </div>
+        </div>
+
+        <!-- Tab 3: 书签与标识 -->
+        <div class="settings-pane" data-settings-pane="data">
+          <div class="settings-group">
+            <div class="settings-group-title">书签导入 / 导出</div>
+            <div class="settings-row">
+              <span class="settings-label">备份或迁移书签</span>
+              <div class="https-row">
+                <button type="button" class="btn" id="importBookmarksBtn">导入</button>
+                <button type="button" class="btn" id="exportBookmarksHtmlBtn">导出 HTML</button>
+                <button type="button" class="btn" id="exportBookmarksJsonBtn">导出 JSON</button>
+                <input type="file" id="importBookmarksFileInput" accept=".html,.htm,.json" style="display:none;">
+              </div>
+            </div>
+            <div class="https-note" id="bookmarkTransferStatus">支持导入 Chrome / Edge / Safari 导出的 HTML 书签文件或极光 JSON 备份（自动去重合并）。</div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">浏览器标识（User-Agent）</div>
+            <div class="settings-row">
+              <span class="settings-label">伪装模式</span>
+              <select id="userAgentModeSelect" class="sr-only-select" aria-hidden="true" tabindex="-1">
+                <option value="auto">跟随浏览器（默认）</option>
+                <option value="desktop-chrome">桌面版 Chrome (Win)</option>
+                <option value="desktop-safari">桌面版 Safari (macOS)</option>
+                <option value="mobile-iphone">移动版 Safari (iPhone)</option>
+                <option value="mobile-android">移动版 Chrome (Android)</option>
+                <option value="custom">自定义 UA</option>
+              </select>
+              <button type="button" class="aurora-select-btn" data-select-target="userAgentModeSelect" aria-haspopup="listbox" aria-expanded="false">
+                <span class="aurora-select-icon-slot"></span>
+                <span class="aurora-select-label">跟随浏览器（默认）</span>
+                <svg class="aurora-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+            </div>
+            <div class="https-row" id="customUaRow" style="display:none;">
+              <input id="customUaInput" class="settings-input" type="text" maxlength="512" placeholder="输入自定义 User-Agent 字符串..." autocomplete="off" spellcheck="false">
+              <button type="button" class="btn" id="saveCustomUaBtn">保存</button>
+            </div>
+            <div class="https-note">在手机上遇到强制跳转 App 或只显示移动版的网站时，可切换为桌面版 Chrome / Safari。</div>
+          </div>
+        </div>
+
+        <!-- Tab 4: 安全与连接 -->
+        <div class="settings-pane" data-settings-pane="security">
+          <div class="settings-group">
+            <div class="settings-group-title">安全与访问控制</div>
+            <div class="https-row">
+              <input id="authPassInput" class="settings-input" type="password" placeholder="输入新访问密码（至少 6 位，不可关闭）" autocomplete="new-password" spellcheck="false">
+              <button type="button" class="btn" id="saveAuthPassBtn">保存</button>
+              <button type="button" class="btn" id="logoutAuthBtn">退出登录</button>
+            </div>
+            <div class="https-note" id="authPassStatus">已开启强制访问保护，首次使用需设置密码。</div>
+            <div class="settings-row">
+              <div class="settings-label">允许通过 NAS 访问局域网网页与设备</div>
+              <button type="button" class="btn" id="privateNetworkProxyToggle" role="switch" aria-checked="false">已关闭</button>
+            </div>
+            <div class="https-note" id="privateNetworkProxyStatus">仅在可信网络启用；建议配合强密码使用。</div>
+          </div>
+
+          <div class="settings-group" id="menuHttps">
+            <div class="settings-group-head">
+              <span class="settings-group-title">HTTPS 与满血内核 (Scramjet)</span>
+              <button class="btn" id="settingsDiagBtn" type="button">连接自检</button>
+            </div>
+            <div id="httpsDesc" class="https-desc">通过 HTTPS 地址打开极光浏览器可激活 Scramjet 内核（站点与视频兼容性最佳）。若使用自带证书，先在本设备安装并信任根证书；若已配置外部证书（或反向代理），可直接打开 HTTPS 地址：</div>
+            <div class="https-note" id="servicePortsInfo">当前监听端口：HTTP 18920 / HTTPS 18921（可在飞牛应用中心 → 极光浏览器 → 配置中自定义端口）</div>
+            <div class="https-links">
+              <a id="httpsUrlLink" href="#" target="_blank" rel="noopener">HTTPS 地址检测中…</a>
+              <div id="httpsCaExtras" class="https-ca-extras">
+                <a href="/aurora-ca.mobileconfig">下载根证书（iPhone / iPad）</a>
+                <a href="/aurora-ca.crt">下载根证书（Windows / Android）</a>
+                <div class="https-row">
+                  <input id="certNamesInput" class="settings-input" type="text" placeholder="额外域名，如 nas.example.com" autocomplete="off" spellcheck="false">
+                  <button type="button" class="btn" id="saveCertNamesBtn">保存</button>
+                </div>
+                <div class="https-note">额外域名会一并写入服务器证书，保存后重启极光浏览器应用生效。提示：飞牛 App 内网内置页面受系统 WebView 限制不支持自签名证书，局域网请改用系统浏览器或通过 FN Connect 访问。</div>
+              </div>
             </div>
           </div>
         </div>
@@ -3438,7 +3571,10 @@ function createSelectorAttrCompatPlugin() {
     }
     install(frame) {
       this.tap(frame.hooks.init.post, (ctx) => {
-        if (ctx && ctx.window) installScramjetSelectorCompat(ctx.window);
+        if (ctx && ctx.window) {
+          installScramjetSelectorCompat(ctx.window);
+          if (typeof installFramePopupGuards === 'function') installFramePopupGuards(ctx.window);
+        }
       });
     }
   }
@@ -3821,54 +3957,128 @@ function openTabFromFramePopup(rawUrl, frameWin) {
   createTab(target);
 }
 
-function installFramePopupGuards(frame) {
+function installFramePopupGuards(frameOrWin) {
   let win = null;
   let doc = null;
   try {
-    win = frame.contentWindow;
-    doc = frame.contentDocument;
+    if (frameOrWin && 'contentWindow' in frameOrWin) {
+      win = frameOrWin.contentWindow;
+      doc = frameOrWin.contentDocument || (win && win.document);
+    } else {
+      win = frameOrWin;
+      doc = win && win.document;
+    }
   } catch {}
-  if (!win || !doc) return;
+  if (!win) return;
+
+  const isPopupTarget = (targetAttr) => {
+    const t = String(targetAttr || '').trim().toLowerCase();
+    return Boolean(t) && t !== '_self' && t !== '_parent' && t !== '_top';
+  };
+
+  const makeStubWindow = (openerWin) => {
+    let currentHref = '';
+    const openTarget = (nextUrl) => {
+      const s = String(nextUrl || '').trim();
+      if (!s || /^about:blank$/i.test(s)) return;
+      currentHref = s;
+      openTabFromFramePopup(s, openerWin);
+    };
+    const loc = {
+      get href() { return currentHref; },
+      set href(v) { openTarget(v); },
+      assign(v) { openTarget(v); },
+      replace(v) { openTarget(v); }
+    };
+    return {
+      closed: false,
+      opener: openerWin,
+      focus() {},
+      close() { this.closed = true; },
+      blur() {},
+      get location() { return loc; },
+      set location(v) { openTarget(v); }
+    };
+  };
 
   try {
     if (!win.__auroraOpenWrapped) {
       win.__auroraOpenWrapped = true;
-      const nativeOpen = win.open;
       win.open = function (url) {
-        if (url != null && String(url) !== '') {
+        const stub = makeStubWindow(win);
+        if (url != null && String(url).trim() !== '' && !/^about:blank$/i.test(String(url).trim())) {
           openTabFromFramePopup(String(url), win);
-          return { closed: false, focus() {}, close() {}, blur() {}, location: {} };
         }
-        return nativeOpen ? nativeOpen.apply(win, arguments) : null;
+        return stub;
       };
     }
   } catch {}
 
+  // Intercept detached / programmatic anchor clicks: a.target = '_blank'; a.click();
+  try {
+    const AnchorProto = win.HTMLAnchorElement && win.HTMLAnchorElement.prototype;
+    if (AnchorProto && !AnchorProto.__auroraClickWrapped) {
+      AnchorProto.__auroraClickWrapped = true;
+      const nativeAnchorClick = AnchorProto.click;
+      AnchorProto.click = function () {
+        try {
+          if (!this.hasAttribute('download') && isPopupTarget(this.getAttribute('target') || this.target)) {
+            const raw = this.getAttribute('scramjet-attr-href') || this.getAttribute('href') || this.href || '';
+            if (raw && !/^(javascript:|data:|blob:|mailto:|tel:|#)/i.test(raw)) {
+              openTabFromFramePopup(raw, win);
+              return;
+            }
+          }
+        } catch {}
+        return nativeAnchorClick.apply(this, arguments);
+      };
+    }
+  } catch {}
+
+  if (!doc) return;
   try {
     if (!doc.__auroraClickGuard) {
       doc.__auroraClickGuard = true;
       const handleLinkActivation = (e) => {
         const t = e.target;
-        const a = t && t.closest ? t.closest('a[href], area[href]') : null;
+        const a = t && t.closest ? t.closest('a, area') : null;
         if (!a) return;
-        const raw = a.getAttribute('href') || '';
-        if (/^(javascript:|data:|blob:|mailto:|tel:|#)/i.test(raw)) return;
+        const raw = a.getAttribute('scramjet-attr-href') || a.getAttribute('href') || a.href || '';
+        if (!raw || /^(javascript:|data:|blob:|mailto:|tel:|#)/i.test(raw)) return;
         // Leave download links to the browser; do not turn them into proxy tabs.
         if (a.hasAttribute('download')) return;
-        const targetAttr = (a.getAttribute('target') || '').toLowerCase();
-        if (targetAttr !== '_blank' && e.button !== 1 && !e.ctrlKey && !e.metaKey) return;
+        const targetAttr = a.getAttribute('target') || a.target || '';
+        if (!isPopupTarget(targetAttr) && e.button !== 1 && !e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         e.stopPropagation();
         if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-        openTabFromFramePopup(a.href || raw, win);
+        openTabFromFramePopup(a.getAttribute('scramjet-attr-href') || a.href || raw, win);
       };
-      // Capture static _blank links early, then observe again at bubble time in case
-      // page handlers assign target="_blank" during the same click dispatch.
       doc.addEventListener('click', handleLinkActivation, true);
       doc.addEventListener('click', handleLinkActivation, false);
-      // Chromium reports middle-button activation as auxclick, not click.
       doc.addEventListener('auxclick', handleLinkActivation, true);
       doc.addEventListener('auxclick', handleLinkActivation, false);
+      doc.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!form || !isPopupTarget(form.getAttribute && form.getAttribute('target'))) return;
+        if (String(form.method || 'get').toLowerCase() !== 'get') {
+          form.setAttribute('target', '_self');
+          return;
+        }
+        const action = (form.getAttribute('scramjet-attr-action') || form.getAttribute('action') || form.action || '').trim();
+        if (!action) return;
+        e.preventDefault();
+        try {
+          const decoded = decodeProxyTargetUrl(action, win) || action;
+          const u = new URL(decoded);
+          if (typeof win.FormData === 'function') {
+            for (const [k, v] of new win.FormData(form).entries()) {
+              if (typeof v === 'string') u.searchParams.set(k, v);
+            }
+          }
+          openTabFromFramePopup(u.toString(), win);
+        } catch {}
+      }, true);
     }
   } catch {}
 }
@@ -5502,6 +5712,34 @@ function renderCustomSearchEnginesList() {
       }
     };
   });
+
+  const existingUrls = new Set(engines.map((e) => String(e.url || '').trim().toLowerCase()));
+  document.querySelectorAll('#enginePresetChips [data-preset-url]').forEach((chip) => {
+    const added = existingUrls.has(String(chip.getAttribute('data-preset-url') || '').trim().toLowerCase());
+    chip.classList.toggle('added', added);
+    chip.disabled = added;
+  });
+}
+
+function normalizeSearchEngineUrlInput(rawInput) {
+  const raw = String(rawInput || '').trim();
+  if (!raw) return '';
+  if (/%s|\{q\}/i.test(raw)) return raw;
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return raw;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return raw;
+  const queryKeys = ['q', 'wd', 'word', 'keyword', 'keywords', 'query', 'text', 's', 'search', 'k', 'p'];
+  for (const key of queryKeys) {
+    if (parsed.searchParams.has(key)) {
+      parsed.searchParams.set(key, '__AURORA_Q__');
+      return parsed.toString().replace(/__AURORA_Q__/g, '%s');
+    }
+  }
+  return raw;
 }
 
 async function saveCustomSearchEngines(nextList, nextSearchEngine, okMsg) {
@@ -5542,7 +5780,7 @@ async function handleAddCustomSearchEngine() {
   if (!nameInput || !urlInput) return;
   const name = nameInput.value.trim();
   const keyword = kwInput ? kwInput.value.trim().toLowerCase() : '';
-  const url = urlInput.value.trim();
+  const url = normalizeSearchEngineUrlInput(urlInput.value);
   if (!name || name.length > 32) {
     if (statusEl) statusEl.textContent = '请输入 1-32 个字符的搜索引擎名称。';
     nameInput.focus();
@@ -5938,6 +6176,27 @@ async function saveCertNames() {
 }
 
 document.getElementById('menuSearchEngine').addEventListener('change', (e) => setPreference('searchEngine', e.target.value));
+document.querySelectorAll('#settingsTabs [data-settings-tab]').forEach((btn) => {
+  btn.onclick = () => switchSettingsTab(btn.getAttribute('data-settings-tab'));
+});
+document.querySelectorAll('#enginePresetChips [data-preset-url]').forEach((chip) => {
+  chip.onclick = async () => {
+    const name = chip.getAttribute('data-preset-name') || '';
+    const url = chip.getAttribute('data-preset-url') || '';
+    const keyword = chip.getAttribute('data-preset-kw') || '';
+    if (!name || !url) return;
+    const current = getCustomSearchEngines();
+    if (current.some((e) => String(e.url || '').trim().toLowerCase() === url.toLowerCase())) return;
+    if (current.length >= 20) {
+      showNotice('最多添加 20 个自定义搜索引擎。');
+      return;
+    }
+    const id = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const entry = keyword ? { id, name, url, keyword } : { id, name, url };
+    await saveCustomSearchEngines([...current, entry], id, `已一键添加「${name}」并设为默认搜索引擎。`);
+  };
+});
+
 const addCustomEngineBtnEl = document.getElementById('addCustomEngineBtn');
 if (addCustomEngineBtnEl) addCustomEngineBtnEl.onclick = handleAddCustomSearchEngine;
 const customEngineUrlInputEl = document.getElementById('customEngineUrlInput');
@@ -6113,7 +6372,20 @@ document.querySelectorAll('[role="dialog"]').forEach((dialog) => {
   });
 });
 
-function openSettingsModal() {
+function switchSettingsTab(tabKey = 'general') {
+  const targetKey = ['general', 'search', 'data', 'security'].includes(tabKey) ? tabKey : 'general';
+  document.querySelectorAll('#settingsTabs [data-settings-tab]').forEach((btn) => {
+    const active = btn.getAttribute('data-settings-tab') === targetKey;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('#settingsModal [data-settings-pane]').forEach((pane) => {
+    pane.classList.toggle('active', pane.getAttribute('data-settings-pane') === targetKey);
+  });
+}
+
+function openSettingsModal(initialTab) {
+  if (initialTab) switchSettingsTab(initialTab);
   syncPreferenceControls();
   updatePrivateNetworkProxyControl();
   updateAuthPassStatus();
@@ -7087,7 +7359,7 @@ async function loadStartupStatus() {
       const closeBtn = document.getElementById('httpsPromptClose');
       if (closeBtn) closeBtn.onclick = () => { bar.style.display = 'none'; };
       const settingsBtn = document.getElementById('httpsPromptSettingsBtn');
-      if (settingsBtn) settingsBtn.onclick = openSettingsModal;
+      if (settingsBtn) settingsBtn.onclick = () => openSettingsModal('security');
     }
   }
   if (window.isSecureContext && state.engineMode === 'scramjet') bootScramjet();
