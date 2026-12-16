@@ -1439,7 +1439,27 @@
     }
   }
   .modal-card-settings { width: min(520px, 95vw); }
-  .modal-card-lock { width: min(390px, 92vw); }
+  .modal-card-lock { width: min(440px, 92vw); }
+  .modal-card-lock .modal-head {
+    padding: 16px 22px;
+    font-size: 16px;
+  }
+  .modal-card-lock .modal-body {
+    padding: 20px 22px;
+    gap: 14px;
+  }
+  .modal-card-lock .modal-foot {
+    padding: 14px 22px;
+  }
+  .modal-card-lock .modal-foot .btn {
+    height: 38px;
+    padding: 0 20px;
+    font-size: 14px;
+  }
+  .modal-card-lock .lock-desc {
+    font-size: 13px;
+    line-height: 1.6;
+  }
   .modal-card-bm {
     width: min(420px, 94vw);
     padding: 20px;
@@ -1709,16 +1729,26 @@
   }
   .settings-input,
   .auth-lock-input {
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-primary);
+    outline: none;
+  }
+  .settings-input {
     flex: 1;
     min-width: 0;
     height: 34px;
     padding: 0 11px;
     border-radius: 8px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-input);
-    color: var(--text-primary);
     font-size: 13px;
-    outline: none;
+  }
+  .auth-lock-input {
+    flex: none;
+    width: 100%;
+    height: 42px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 14px;
   }
   .settings-input:focus,
   .auth-lock-input:focus {
@@ -2529,7 +2559,7 @@
       <div class="modal-body">
         <div class="lock-desc" id="authLockDesc">请输入访问密码以继续使用网页代理、书签与历史记录。</div>
         <input type="password" class="auth-lock-input" id="authLockInput" placeholder="输入访问密码..." autocomplete="current-password" />
-        <input type="password" class="auth-lock-input" id="authLockConfirmInput" placeholder="再次输入访问密码以确认..." autocomplete="new-password" style="display:none;margin-top:8px;" />
+        <input type="password" class="auth-lock-input" id="authLockConfirmInput" placeholder="再次输入访问密码以确认..." autocomplete="new-password" style="display:none;" />
         <div class="fs-err" id="authLockErr" role="alert"></div>
       </div>
       <div class="modal-foot">
