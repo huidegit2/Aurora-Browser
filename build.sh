@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # Build one fnOS .fpk target:
-#   ./build.sh arm    -> dist/fn-browser-arm64.fpk
-#   ./build.sh x86    -> dist/fn-browser-x86_64.fpk
+#   ./build.sh arm    -> dist/com.aurora.app-arm64.fpk
+#   ./build.sh x86    -> dist/com.aurora.app-x86_64.fpk
 #
 # Overrides: NODE_VERSION, VERSION, FNPACK_BIN, FNPACK_VERSION.
 set -euo pipefail
@@ -15,7 +15,7 @@ case "$ARCH" in
 esac
 
 NODE_VERSION="${NODE_VERSION:-v20.18.0}"
-FNPACK_VERSION="${FNPACK_VERSION:-1.2.3}"
+FNPACK_VERSION="${FNPACK_VERSION:-1.3.4}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
@@ -51,7 +51,7 @@ fi
 
 echo "==> [3/6] 安装服务端生产依赖 (跳过 native optional 包以保证跨架构)..."
 if command -v npm >/dev/null 2>&1; then
-    (cd app/server && npm ci --omit=dev --omit=optional)
+    (cd app/server && npm ci --omit=dev --omit=optional --no-bin-links)
 else
     echo "警告: 当前环境无 npm，包内将不含 Scramjet 依赖，运行时会回退到轻量内核。"
 fi
@@ -85,8 +85,15 @@ rm -f "$STAGE_DIR"/app/runtime/node "$STAGE_DIR"/app/runtime/node-*
 cp "$NODE_BIN" "$STAGE_DIR/app/runtime/node"
 chmod +x "$STAGE_DIR"/cmd/* "$STAGE_DIR/app/runtime/node"
 if [ -d "$STAGE_DIR/app/server/node_modules" ]; then
+    find "$STAGE_DIR/app/server/node_modules" -type d -name '.bin' -prune -exec rm -rf {} + 2>/dev/null || true
     find "$STAGE_DIR/app/server/node_modules" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -iname 'README*' -o -iname 'CHANGELOG*' \) -delete 2>/dev/null || true
     rm -rf "$STAGE_DIR/app/server/node_modules/@mercuryworkshop/epoxy-tls/minimal" 2>/dev/null || true
+fi
+# fnOS installer fails with code 10234 (acl_get_file) if app.tgz contains dangling/relative symlinks.
+find "$STAGE_DIR/app" -type l -delete 2>/dev/null || true
+if [ -n "$(find "$STAGE_DIR/app" -type l -print -quit 2>/dev/null)" ]; then
+    echo "打包失败: 检测到残留符号链接" >&2
+    exit 1
 fi
 
 python3 - "$STAGE_DIR/manifest" "$PLATFORM" "$VERSION" <<'PY'
@@ -103,13 +110,17 @@ for line in open(path, encoding="utf-8"):
 open(path, "w", encoding="utf-8").writelines(lines)
 PY
 
-(cd "$STAGE_DIR" && "$FNPACK_BIN" build)
+if [ -n "${FNPACK_KEY:-}" ] && [ -n "${FNPACK_CERT:-}" ]; then
+    (cd "$STAGE_DIR" && "$FNPACK_BIN" build --key "$FNPACK_KEY" --cert "$FNPACK_CERT")
+else
+    (cd "$STAGE_DIR" && "$FNPACK_BIN" build --nosign)
+fi
 FPK_OUT="$(ls -1 "$STAGE_DIR"/*.fpk | head -n 1)"
 
 echo "==> [6/6] 输出产物..."
 mkdir -p dist
-cp "$FPK_OUT" "dist/fn-browser-${OUT_SUFFIX}.fpk"
+cp "$FPK_OUT" "dist/com.aurora.app-${OUT_SUFFIX}.fpk"
 rm -rf "$STAGE_DIR"
 trap - EXIT
 
-echo "构建完成: dist/fn-browser-${OUT_SUFFIX}.fpk"
+echo "构建完成: dist/com.aurora.app-${OUT_SUFFIX}.fpk"

@@ -68,8 +68,8 @@
 
 | NAS 架构 | 下载地址（始终指向最新正式版） |
 | --- | --- |
-| **x86_64** | [fn-browser-x86_64.fpk](https://github.com/huidegit2/Aurora-Browser/releases/latest/download/fn-browser-x86_64.fpk) |
-| **ARM64** | [fn-browser-arm64.fpk](https://github.com/huidegit2/Aurora-Browser/releases/latest/download/fn-browser-arm64.fpk) |
+| **x86_64** | [com.aurora.app-x86_64.fpk](https://github.com/huidegit2/Aurora-Browser/releases/latest/download/com.aurora.app-x86_64.fpk) |
+| **ARM64** | [com.aurora.app-arm64.fpk](https://github.com/huidegit2/Aurora-Browser/releases/latest/download/com.aurora.app-arm64.fpk) |
 
 1. 按 NAS 的 CPU 架构下载对应 `.fpk` 安装包，在 **fnOS 应用中心 → 手动安装** 中完成安装（安装向导默认端口 HTTP `18920` / HTTPS `18921`，可按需自定义，安装后亦可随时在「应用中心 → 极光浏览器 → 配置」中修改并自动同步桌面图标）。
 2. 启动应用后，通过 fnOS 桌面入口打开极光浏览器。
@@ -88,7 +88,7 @@ https://github.com/huidegit2/Aurora-Browser
 https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 ```
 
-> 内部应用标识为 `fn-browser`（飞牛应用中心商店版为 `com.aurora.app`），显示名称为「极光浏览器」。升级前建议备份应用数据与自定义证书。
+> 应用包名已统一为 `com.aurora.app`，显示名称为「极光浏览器」。若此前安装过旧包名 `fn-browser`，请先导出书签备份后安装新版。升级前建议备份应用数据与自定义证书。
 
 ---
 

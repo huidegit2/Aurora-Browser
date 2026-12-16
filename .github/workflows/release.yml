@@ -87,16 +87,16 @@ jobs:
       - name: Verify artifacts
         run: |
           ls -lh dist/
-          test -s dist/fn-browser-arm64.fpk
-          test -s dist/fn-browser-x86_64.fpk
+          test -s dist/com.aurora.app-arm64.fpk
+          test -s dist/com.aurora.app-x86_64.fpk
 
       - name: Upload FPK build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: aurora-fpk-${{ steps.ver.outputs.version }}
           path: |
-            dist/fn-browser-arm64.fpk
-            dist/fn-browser-x86_64.fpk
+            dist/com.aurora.app-arm64.fpk
+            dist/com.aurora.app-x86_64.fpk
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -118,7 +118,7 @@ jobs:
               echo "Refusing to replace assets for another source commit" >&2
               exit 1
             }
-            gh release upload "$TAG" dist/fn-browser-arm64.fpk dist/fn-browser-x86_64.fpk --clobber
+            gh release upload "$TAG" dist/com.aurora.app-arm64.fpk dist/com.aurora.app-x86_64.fpk --clobber
             gh release edit "$TAG" --draft=false --latest --notes-file RELEASE_NOTES.md
           else
             gh release create "$TAG" \
@@ -126,8 +126,8 @@ jobs:
               --title "极光浏览器 Aurora v${VERSION}" \
               --notes-file RELEASE_NOTES.md \
               --latest \
-              dist/fn-browser-arm64.fpk \
-              dist/fn-browser-x86_64.fpk
+              dist/com.aurora.app-arm64.fpk \
+              dist/com.aurora.app-x86_64.fpk
           fi
 
       - name: Update FnDepot fnpack.json
@@ -137,10 +137,10 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           gh api "repos/${GITHUB_REPOSITORY}/contents/fnpack.json?ref=main" > .fnpack-base.json
-          ARM_SHA="$(sha256sum dist/fn-browser-arm64.fpk | awk '{print $1}')"
-          ARM_SIZE="$(stat -c '%s' dist/fn-browser-arm64.fpk)"
-          X86_SHA="$(sha256sum dist/fn-browser-x86_64.fpk | awk '{print $1}')"
-          X86_SIZE="$(stat -c '%s' dist/fn-browser-x86_64.fpk)"
+          ARM_SHA="$(sha256sum dist/com.aurora.app-arm64.fpk | awk '{print $1}')"
+          ARM_SIZE="$(stat -c '%s' dist/com.aurora.app-arm64.fpk)"
+          X86_SHA="$(sha256sum dist/com.aurora.app-x86_64.fpk | awk '{print $1}')"
+          X86_SIZE="$(stat -c '%s' dist/com.aurora.app-x86_64.fpk)"
           CHANGELOG_TEXT="$(cat RELEASE_NOTES.md)"
           NOW_ISO="$(date -Iseconds)"
           python3 - "$VERSION" "$ARM_SHA" "$ARM_SIZE" "$X86_SHA" "$X86_SIZE" "$NOW_ISO" "$CHANGELOG_TEXT" <<'PY'
@@ -149,7 +149,9 @@ jobs:
           with open('.fnpack-base.json', encoding='utf-8') as f:
               base = json.load(f)
           data = json.loads(base64.b64decode(base['content']))
-          app = data['apps']['fn-browser']
+          apps = data.setdefault('apps', {})
+          app = apps.get('com.aurora.app') or apps.pop('fn-browser', {})
+          apps['com.aurora.app'] = app
           releases = app.setdefault('releases', {})
           repo = os.environ['GITHUB_REPOSITORY']
           releases[ver] = {
@@ -157,12 +159,12 @@ jobs:
               'updated_at': now_iso,
               'packages': {
                   'arm': {
-                      'download_url': f'https://github.com/{repo}/releases/download/v{ver}/fn-browser-arm64.fpk',
+                      'download_url': f'https://github.com/{repo}/releases/download/v{ver}/com.aurora.app-arm64.fpk',
                       'sha256': arm_sha,
                       'size': int(arm_size),
                   },
                   'x86': {
-                      'download_url': f'https://github.com/{repo}/releases/download/v{ver}/fn-browser-x86_64.fpk',
+                      'download_url': f'https://github.com/{repo}/releases/download/v{ver}/com.aurora.app-x86_64.fpk',
                       'sha256': x86_sha,
                       'size': int(x86_size),
                   },

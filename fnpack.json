@@ -7,7 +7,7 @@
     "description": "极光浏览器 Aurora · 飞牛 fnOS 原生网页代理浏览器（FnDepot V2 外部应用源）"
   },
   "apps": {
-    "fn-browser": {
+    "com.aurora.app": {
       "display_name": "极光浏览器",
       "desc": "极光浏览器 Aurora · 飞牛 fnOS 原生网页代理浏览器，支持多标签、书签、历史和连接自检。\n\n【首次使用与证书】\nScramjet 完整代理需要受信任的 HTTPS，默认入口为 https://NAS地址:18921；请将 NAS地址替换为实际 IP。只跳过证书警告不能保证 Service Worker 可用。\n\n【局域网 IP 访问】\n在自己的可信局域网内，用系统浏览器从 http://NAS地址:18920/aurora-ca.crt 下载本机 CA；iPhone/iPad 用 Safari 下载 http://NAS地址:18920/aurora-ca.mobileconfig，无需先进入应用。\nWindows：安装到当前用户的「受信任的根证书颁发机构」。\nAndroid：设置中搜索「安装证书」，选择「CA 证书」。\niPhone/iPad：在「通用 → VPN 与设备管理」安装描述文件，再到「通用 → 关于本机 → 证书信任设置」开启完全信任。\n每台设备需分别信任本机 CA，完成后重新打开 HTTPS 入口并检查「连接自检」。飞牛 App 内仍打不开时，先用系统浏览器对照。\n\n【已有有效域名证书】\n用独立域名根路径反代到 http://127.0.0.1:18920，启用 WebSocket 并保留 Host 与 X-Forwarded-Proto；或在应用数据目录配置 tls/custom.crt.pem 和 tls/custom.key.pem，重启后用证书覆盖的域名访问。\n完整指南：https://github.com/huidegit2/Aurora-Browser/blob/main/docs/TROUBLESHOOTING.md",
       "platform": [
@@ -437,14 +437,14 @@
           "updated_at": "2026-12-16T09:49:12+00:00",
           "packages": {
             "arm": {
-              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.40/fn-browser-arm64.fpk",
-              "sha256": "05219958fa7a2b806aed4125ed4e1d9f9f1bf1197e0bf672733ba8d22f56638a",
-              "size": 41732798
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.40/com.aurora.app-arm64.fpk",
+              "sha256": "a5f5e7a703c06fcd8d95579ab73ae3d46ba91ae8d5699c6abe2343171670d801",
+              "size": 50813841
             },
             "x86": {
-              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.40/fn-browser-x86_64.fpk",
-              "sha256": "30061da2517c2a3ce715d0411b5dd792cc2839d49bb1613f4dc6e0655d183727",
-              "size": 41771662
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.40/com.aurora.app-x86_64.fpk",
+              "sha256": "4d913c222817859cb427412e353d48091c008ee4c398279270f0311d5e4ea390",
+              "size": 50775811
             }
           }
         }
