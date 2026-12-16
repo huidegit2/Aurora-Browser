@@ -24,12 +24,101 @@ const APP_VERSION = (() => {
 
 const ENV_AUTH_TOKEN = process.env.AUTH_TOKEN || '';
 const TOKEN_PARAM = '_aurora_token';
+const MIN_AUTH_PASSWORD_LENGTH = 6;
+const MAX_AUTH_PASSWORD_LENGTH = 128;
+const AUTH_MAX_ATTEMPTS = 5;
+const AUTH_LOCKOUT_MS = 60 * 1000;
 const ENV_PRIVATE_NETWORK_PROXY = process.env.ALLOW_PRIVATE_NETWORK_PROXY;
 const ENV_PRIVATE_NETWORK_PROXY_LOCKED = typeof ENV_PRIVATE_NETWORK_PROXY === 'string' && ENV_PRIVATE_NETWORK_PROXY.trim() !== '';
 let allowPrivateNetworkProxy = ENV_PRIVATE_NETWORK_PROXY === '1';
 let wispServerInstance = null;
 const SESSION_COOKIE_NAME = 'aurora_session';
-let activeAuthToken = ENV_AUTH_TOKEN;
+let activePasswordHash = '';
+let activeSessionSecret = ENV_AUTH_TOKEN
+    ? crypto.createHmac('sha256', ENV_AUTH_TOKEN).update('aurora-env-secret-v1').digest('hex')
+    : '';
+const authFailures = new Map();
+
+function safeEqualString(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string') return false;
+    const ba = Buffer.from(a, 'utf8');
+    const bb = Buffer.from(b, 'utf8');
+    return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
+function hashPassword(password) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const derived = crypto.scryptSync(password, salt, 32).toString('hex');
+    return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPasswordHash(password, storedHash) {
+    if (typeof password !== 'string' || typeof storedHash !== 'string') return false;
+    const parts = storedHash.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+    const [, salt, hex] = parts;
+    if (!salt || !hex) return false;
+    try {
+        const expected = Buffer.from(hex, 'hex');
+        const actual = crypto.scryptSync(password, salt, expected.length);
+        return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    } catch {
+        return false;
+    }
+}
+
+function hasConfiguredAuth() {
+    return Boolean(ENV_AUTH_TOKEN || activePasswordHash);
+}
+
+function verifySecret(candidate) {
+    if (typeof candidate !== 'string' || !candidate) return false;
+    if (ENV_AUTH_TOKEN) return safeEqualString(candidate, ENV_AUTH_TOKEN);
+    if (activePasswordHash) return verifyPasswordHash(candidate, activePasswordHash);
+    return false;
+}
+
+function validateNewPassword(raw) {
+    if (typeof raw !== 'string') return { ok: false, error: '访问密码格式无效' };
+    if (/[\r\n]/.test(raw)) return { ok: false, error: '访问密码不能包含换行符' };
+    const password = raw.trim();
+    if (password.length < MIN_AUTH_PASSWORD_LENGTH) {
+        return { ok: false, error: `访问密码至少 ${MIN_AUTH_PASSWORD_LENGTH} 位，且不可关闭访问保护` };
+    }
+    if (password.length > MAX_AUTH_PASSWORD_LENGTH) {
+        return { ok: false, error: `访问密码不能超过 ${MAX_AUTH_PASSWORD_LENGTH} 位` };
+    }
+    return { ok: true, password };
+}
+
+function authClientKey(req) {
+    return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function getAuthLockoutRemainingMs(req) {
+    const key = authClientKey(req);
+    const rec = authFailures.get(key);
+    if (!rec) return 0;
+    if (rec.until && Date.now() < rec.until) return rec.until - Date.now();
+    if (rec.until && Date.now() >= rec.until) authFailures.delete(key);
+    return 0;
+}
+
+function recordAuthFailure(req) {
+    const key = authClientKey(req);
+    if (authFailures.size > 500) authFailures.clear();
+    const rec = authFailures.get(key) || { count: 0, until: 0 };
+    rec.count += 1;
+    if (rec.count >= AUTH_MAX_ATTEMPTS) {
+        rec.until = Date.now() + AUTH_LOCKOUT_MS;
+        rec.count = 0;
+    }
+    authFailures.set(key, rec);
+}
+
+function clearAuthFailures(req) {
+    authFailures.delete(authClientKey(req));
+}
 
 function sessionCookieFor(secret) {
     if (!secret) return '';
@@ -60,16 +149,15 @@ function getCookie(req, name) {
 }
 
 function isAuthorized(req, parsedUrl) {
-    if (!activeAuthToken) return true;
-    const headerToken = req.headers['x-aurora-token'];
-    const queryToken = parsedUrl && parsedUrl.searchParams ? parsedUrl.searchParams.get(TOKEN_PARAM) : null;
+    if (!hasConfiguredAuth()) return false;
     const cookieVal = getCookie(req, SESSION_COOKIE_NAME);
-    const expected = sessionCookieFor(activeAuthToken);
-    return (
-        headerToken === activeAuthToken ||
-        queryToken === activeAuthToken ||
-        (expected && cookieVal === expected)
-    );
+    const expected = sessionCookieFor(activeSessionSecret);
+    if (expected && safeEqualString(cookieVal, expected)) return true;
+    const headerToken = req.headers['x-aurora-token'];
+    if (typeof headerToken === 'string' && verifySecret(headerToken)) return true;
+    const queryToken = parsedUrl && parsedUrl.searchParams ? parsedUrl.searchParams.get(TOKEN_PARAM) : null;
+    if (typeof queryToken === 'string' && verifySecret(queryToken)) return true;
+    return false;
 }
 
 const PORT = parseInt(process.env.PORT || '18920', 10);
@@ -111,8 +199,27 @@ readJson(BOOKMARKS_FILE, DEFAULT_BOOKMARKS);
 readJson(HISTORY_FILE, []);
 const initSettings = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
 if (!ENV_PRIVATE_NETWORK_PROXY_LOCKED) allowPrivateNetworkProxy = initSettings.allowPrivateNetworkProxy === true;
-if (!ENV_AUTH_TOKEN && initSettings.authPassword) {
-    activeAuthToken = String(initSettings.authPassword);
+if (!ENV_AUTH_TOKEN) {
+    if (typeof initSettings.authPasswordHash === 'string' && initSettings.authPasswordHash.startsWith('scrypt$')) {
+        activePasswordHash = initSettings.authPasswordHash;
+        if (typeof initSettings.authSessionSecret === 'string' && initSettings.authSessionSecret.length >= 32) {
+            activeSessionSecret = initSettings.authSessionSecret;
+        } else {
+            activeSessionSecret = crypto.randomBytes(32).toString('hex');
+            try {
+                writeJson(SETTINGS_FILE, { ...initSettings, authSessionSecret: activeSessionSecret });
+            } catch {}
+        }
+    } else if (typeof initSettings.authPassword === 'string' && initSettings.authPassword.trim()) {
+        // 自动将旧版明文 authPassword 迁移为 scrypt 盐值哈希
+        activePasswordHash = hashPassword(initSettings.authPassword.trim());
+        activeSessionSecret = crypto.randomBytes(32).toString('hex');
+        const migrated = { ...initSettings, authPasswordHash: activePasswordHash, authSessionSecret: activeSessionSecret };
+        delete migrated.authPassword;
+        try {
+            writeJson(SETTINGS_FILE, migrated);
+        } catch {}
+    }
 }
 const tlsManager = createTlsManager({
     dataDir: DATA_DIR,
@@ -266,34 +373,86 @@ function readHistoryWithout(url) {
 }
 
 async function handleApi(req, res, pathname, parsedUrl) {
-    // 查询是否开启了访问密码（免鉴权）
+    // 查询访问鉴权状态（免鉴权）
     if (pathname === '/api/auth/status' && req.method === 'GET') {
+        const configured = hasConfiguredAuth();
         return sendJson(res, 200, {
-            authRequired: Boolean(activeAuthToken),
+            authRequired: true,
+            setupRequired: !configured,
             envLocked: Boolean(ENV_AUTH_TOKEN),
             authenticated: isAuthorized(req, parsedUrl)
         });
     }
 
+    // 首次初始化设置访问密码（仅当尚未配置密码且未由环境变量锁定时允许）
+    if (pathname === '/api/auth/setup' && req.method === 'POST') {
+        if (ENV_AUTH_TOKEN) {
+            return sendJson(res, 409, { error: '已通过环境变量 AUTH_TOKEN 锁定，无需初始化' });
+        }
+        if (hasConfiguredAuth()) {
+            return sendJson(res, 409, { error: '已设置访问密码，请直接解锁' });
+        }
+        let body = {};
+        try {
+            body = await parseBody(req);
+        } catch {}
+        const checked = validateNewPassword(body && body.password);
+        if (!checked.ok) {
+            return sendJson(res, 400, { error: checked.error });
+        }
+        const nextHash = hashPassword(checked.password);
+        const nextSecret = crypto.randomBytes(32).toString('hex');
+        const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
+        delete current.authPassword;
+        const updated = { ...current, authPasswordHash: nextHash, authSessionSecret: nextSecret };
+        writeJson(SETTINGS_FILE, updated);
+        activePasswordHash = nextHash;
+        activeSessionSecret = nextSecret;
+        clearAuthFailures(req);
+        return sendJson(
+            res,
+            200,
+            { ok: true, authEnabled: true, setupRequired: false },
+            { 'Set-Cookie': buildSessionCookieHeader(req, activeSessionSecret) }
+        );
+    }
+
+    // 退出登录，清除 HttpOnly 会话 Cookie
+    if (pathname === '/api/auth/logout' && req.method === 'POST') {
+        return sendJson(
+            res,
+            200,
+            { ok: true },
+            { 'Set-Cookie': buildSessionCookieHeader(req, '') }
+        );
+    }
+
     // 鉴权交换 HttpOnly 会话 Cookie（支持请求头、URL 参数或表单密码）
     if (pathname === '/api/auth/session' && req.method === 'POST') {
+        if (!hasConfiguredAuth()) {
+            return sendJson(res, 401, { error: '请先设置访问密码', setupRequired: true });
+        }
+        const remainingMs = getAuthLockoutRemainingMs(req);
+        if (remainingMs > 0) {
+            const sec = Math.max(1, Math.ceil(remainingMs / 1000));
+            return sendJson(res, 429, { error: `尝试次数过多，请 ${sec} 秒后再试` });
+        }
         let bodyPass = '';
         try {
             const body = await parseBody(req);
             if (body && typeof body.password === 'string') bodyPass = body.password;
         } catch {}
-        const ok = isAuthorized(req, parsedUrl) || (activeAuthToken && bodyPass === activeAuthToken);
+        const ok = isAuthorized(req, parsedUrl) || verifySecret(bodyPass);
         if (!ok) {
+            recordAuthFailure(req);
             return sendJson(res, 401, { error: '访问密码错误' });
         }
-        if (!activeAuthToken) {
-            return sendJson(res, 200, { ok: true, authEnabled: false });
-        }
+        clearAuthFailures(req);
         return sendJson(
             res,
             200,
             { ok: true, authEnabled: true },
-            { 'Set-Cookie': buildSessionCookieHeader(req, activeAuthToken) }
+            { 'Set-Cookie': buildSessionCookieHeader(req, activeSessionSecret) }
         );
     }
 
@@ -389,12 +548,12 @@ async function handleApi(req, res, pathname, parsedUrl) {
 
     if (pathname === '/api/settings') {
         if (req.method === 'GET') {
-            const { authPassword, downloadDir, ...safe } = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
+            const { authPassword, authPasswordHash, authSessionSecret, downloadDir, ...safe } = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
             return sendJson(res, 200, {
                 ...safe,
                 allowPrivateNetworkProxy,
                 privateNetworkProxyLocked: ENV_PRIVATE_NETWORK_PROXY_LOCKED,
-                hasAuthPassword: Boolean(authPassword),
+                hasAuthPassword: hasConfiguredAuth(),
                 envLocked: Boolean(ENV_AUTH_TOKEN)
             });
         }
@@ -412,18 +571,28 @@ async function handleApi(req, res, pathname, parsedUrl) {
                 return sendJson(res, 400, { error: 'autoSleepMinutes must be 0, 15, 30 or 60' });
             }
             const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
-            // Ignore the removed download preference without touching its old directory.
+            // Ignore the removed download preference and internal auth fields from client patches.
             delete patch.downloadDir;
             delete current.downloadDir;
+            delete patch.authPasswordHash;
+            delete patch.authSessionSecret;
             const extraHeaders = {};
-            if (typeof patch.authPassword === 'string') {
+            let nextHash = null;
+            let nextSecret = null;
+            if (Object.prototype.hasOwnProperty.call(patch, 'authPassword')) {
                 if (ENV_AUTH_TOKEN) {
                     return sendJson(res, 400, { error: '已通过环境变量 AUTH_TOKEN 锁定，无法在界面修改' });
                 }
-                const nextPass = patch.authPassword.trim();
-                patch.authPassword = nextPass;
-                // Activate the new password only after the entire update is validated
-                // and persisted, so a failed settings write cannot lock out the UI.
+                const checked = validateNewPassword(patch.authPassword);
+                if (!checked.ok) {
+                    return sendJson(res, 400, { error: checked.error });
+                }
+                nextHash = hashPassword(checked.password);
+                nextSecret = crypto.randomBytes(32).toString('hex');
+                delete patch.authPassword;
+                patch.authPasswordHash = nextHash;
+                patch.authSessionSecret = nextSecret;
+                delete current.authPassword;
             }
             const updated = { ...current, ...patch };
             const previousPrivateNetworkPolicy = allowPrivateNetworkProxy;
@@ -439,11 +608,12 @@ async function handleApi(req, res, pathname, parsedUrl) {
                 throw err;
             }
             if (hasPrivateNetworkPatch) allowPrivateNetworkProxy = patch.allowPrivateNetworkProxy;
-            if (typeof patch.authPassword === 'string') {
-                activeAuthToken = patch.authPassword;
-                extraHeaders['Set-Cookie'] = buildSessionCookieHeader(req, activeAuthToken);
+            if (nextHash && nextSecret) {
+                activePasswordHash = nextHash;
+                activeSessionSecret = nextSecret;
+                extraHeaders['Set-Cookie'] = buildSessionCookieHeader(req, activeSessionSecret);
             }
-            const { authPassword, ...safe } = updated;
+            const { authPassword, authPasswordHash, authSessionSecret, ...safe } = updated;
             return sendJson(
                 res,
                 200,
@@ -451,7 +621,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
                     ...safe,
                     allowPrivateNetworkProxy,
                     privateNetworkProxyLocked: ENV_PRIVATE_NETWORK_PROXY_LOCKED,
-                    hasAuthPassword: Boolean(authPassword),
+                    hasAuthPassword: hasConfiguredAuth(),
                     envLocked: Boolean(ENV_AUTH_TOKEN)
                 },
                 extraHeaders

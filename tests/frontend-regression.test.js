@@ -339,7 +339,7 @@ test('failed settings submissions restore the switch, keep edited fields and all
     h.context.document.createElement('div').id = id;
   }
   h.nodes.get('certNamesInput').value = 'example.test';
-  h.nodes.get('authPassInput').value = 'draft';
+  h.nodes.get('authPassInput').value = 'draft-pass';
   const saves = [h.context.togglePrivateNetworkProxy, h.context.saveCertNames, h.context.saveAuthPass];
   await Promise.all(saves.flatMap(save => [save(), save()]));
   assert.equal(h.requests.length, 3);
@@ -348,7 +348,7 @@ test('failed settings submissions restore the switch, keep edited fields and all
   for (const id of ['privateNetworkProxyToggle', 'saveCertNamesBtn', 'saveAuthPassBtn']) assert.equal(h.nodes.get(id).disabled, false);
   assert.equal(h.nodes.get('certNamesInput').value, 'example.test');
   assert.equal(h.state.settings.certNames, undefined);
-  assert.equal(h.nodes.get('authPassInput').value, 'draft');
+  assert.equal(h.nodes.get('authPassInput').value, 'draft-pass');
   await h.context.setBookmarksBarVisible(false);
   assert.equal(h.state.settings.showBookmarksBar, true);
   await h.context.setPreference('theme', 'dark');

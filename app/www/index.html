@@ -2482,15 +2482,16 @@
         <div class="settings-group">
           <div class="settings-group-title">安全与访问控制</div>
           <div class="https-row">
-            <input id="authPassInput" class="settings-input" type="password" placeholder="设置访问密码（留空保存即关闭保护）" autocomplete="new-password" spellcheck="false">
+            <input id="authPassInput" class="settings-input" type="password" placeholder="输入新访问密码（至少 6 位，不可关闭）" autocomplete="new-password" spellcheck="false">
             <button type="button" class="btn" id="saveAuthPassBtn">保存</button>
+            <button type="button" class="btn" id="logoutAuthBtn">退出登录</button>
           </div>
-          <div class="https-note" id="authPassStatus">公网暴露时建议设置访问密码。</div>
+          <div class="https-note" id="authPassStatus">已开启强制访问保护，首次使用需设置密码。</div>
           <div class="settings-row">
             <div class="settings-label">允许通过 NAS 访问局域网网页与设备</div>
             <button type="button" class="btn" id="privateNetworkProxyToggle" role="switch" aria-checked="false">已关闭</button>
           </div>
-          <div class="https-note" id="privateNetworkProxyStatus">仅在可信网络启用；如对公网开放，请先设置访问密码。</div>
+          <div class="https-note" id="privateNetworkProxyStatus">仅在可信网络启用；建议配合强密码使用。</div>
         </div>
 
         <div class="settings-group" id="menuHttps">
@@ -2519,15 +2520,16 @@
     </div>
   </div>
 
-  <!-- 访问密码解锁弹窗 -->
+  <!-- 访问密码解锁 / 首次初始化弹窗 -->
   <div class="modal-mask modal-mask-lock" id="authLockModal" role="dialog" aria-modal="true" aria-labelledby="authLockTitle">
     <div class="modal-card modal-card-lock">
       <div class="modal-head">
         <span id="authLockTitle">极光浏览器已启用访问保护</span>
       </div>
       <div class="modal-body">
-        <div class="lock-desc">请输入访问密码以继续使用网页代理、书签与历史记录。</div>
+        <div class="lock-desc" id="authLockDesc">请输入访问密码以继续使用网页代理、书签与历史记录。</div>
         <input type="password" class="auth-lock-input" id="authLockInput" placeholder="输入访问密码..." autocomplete="current-password" />
+        <input type="password" class="auth-lock-input" id="authLockConfirmInput" placeholder="再次输入访问密码以确认..." autocomplete="new-password" style="display:none;margin-top:8px;" />
         <div class="fs-err" id="authLockErr" role="alert"></div>
       </div>
       <div class="modal-foot">
@@ -5983,9 +5985,7 @@ function updateAuthPassStatus() {
   if (state.settings.envLocked) {
     statusEl.textContent = '已通过环境变量 AUTH_TOKEN 锁定，界面不可修改。';
   } else {
-    statusEl.textContent = state.settings.hasAuthPassword
-      ? '状态：已开启访问密码保护（留空保存可关闭）。'
-      : '状态：未开启密码保护（公网暴露建议设置）。';
+    statusEl.textContent = '状态：已开启强制访问保护（密码至少 6 位，修改后其他设备需重新登录）。';
   }
 }
 
@@ -5993,29 +5993,47 @@ async function saveAuthPass() {
   const input = document.getElementById('authPassInput');
   if (!input || state.savingPassword || state.settings.envLocked) return;
   const val = input.value.trim();
+  if (val.length < 6) {
+    showNotice('访问密码至少 6 位，且不可关闭访问保护。');
+    return;
+  }
   state.savingPassword = true;
   updateAuthPassStatus();
   try {
     const data = await writeSetting('authPassword', val);
     state.settings.hasAuthPassword = data.hasAuthPassword;
     input.value = '';
-    showNotice(val ? '访问密码已保存。' : '访问密码保护已关闭。');
-  } catch {
-    showNotice('访问密码保存失败，请重试。');
+    showNotice('访问密码已更新，其他设备会话已失效。');
+  } catch (err) {
+    showNotice(err?.message || '访问密码保存失败，请重试。');
   } finally {
     state.savingPassword = false;
     updateAuthPassStatus();
   }
 }
 
+async function logoutAuthSession() {
+  try {
+    await fetchJson('/api/auth/logout', { method: 'POST', headers: authHeaders({}, true) });
+  } catch {}
+  auroraToken = '';
+  try { sessionStorage.removeItem('auroraToken'); } catch {}
+  location.reload();
+}
+
+const logoutAuthBtn = document.getElementById('logoutAuthBtn');
+if (logoutAuthBtn) logoutAuthBtn.onclick = logoutAuthSession;
+
 async function ensureAuthenticated() {
   state.startup.authenticated = false;
+  let setupRequired = false;
   try {
     const info = await fetchJson('/api/auth/status', { cache: 'no-store', headers: authHeaders({}, true) });
     if (!info || typeof info.authRequired !== 'boolean' || typeof info.authenticated !== 'boolean') {
       throw new Error('认证状态无效');
     }
-    if (!info.authRequired || info.authenticated) {
+    setupRequired = Boolean(info.setupRequired);
+    if (!setupRequired && (!info.authRequired || info.authenticated)) {
       if (auroraToken && info.authRequired) {
         const result = await fetchJson('/api/auth/session', { method: 'POST', headers: authHeaders({}, true) });
         if (!result || result.ok !== true) throw new Error('认证响应无效');
@@ -6028,32 +6046,75 @@ async function ensureAuthenticated() {
     return false;
   }
 
+  const titleEl = document.getElementById('authLockTitle');
+  const descEl = document.getElementById('authLockDesc');
   const input = document.getElementById('authLockInput');
+  const confirmInput = document.getElementById('authLockConfirmInput');
   const errEl = document.getElementById('authLockErr');
   const submitBtn = document.getElementById('authLockSubmitBtn');
+
+  if (setupRequired) {
+    if (titleEl) titleEl.textContent = '首次使用 · 请设置访问密码';
+    if (descEl) descEl.textContent = '为保护 NAS 与浏览数据安全，极光浏览器强制启用访问鉴权。请设置至少 6 位访问密码后继续。';
+    if (input) {
+      input.placeholder = '设置访问密码（至少 6 位）...';
+      input.autocomplete = 'new-password';
+    }
+    if (confirmInput) {
+      confirmInput.value = '';
+      confirmInput.style.display = 'block';
+    }
+    if (submitBtn) submitBtn.textContent = '设置并进入';
+  } else {
+    if (titleEl) titleEl.textContent = '极光浏览器已启用访问保护';
+    if (descEl) descEl.textContent = '请输入访问密码以继续使用网页代理、书签与历史记录。';
+    if (input) {
+      input.placeholder = '输入访问密码...';
+      input.autocomplete = 'current-password';
+    }
+    if (confirmInput) {
+      confirmInput.value = '';
+      confirmInput.style.display = 'none';
+    }
+    if (submitBtn) submitBtn.textContent = '解锁';
+  }
+
   setStartupIssue('auth', '');
   showDialog('authLockModal');
   await new Promise((resolve) => {
     const submit = async () => {
       if (submitBtn.disabled) return;
       const pwd = input.value;
-      if (!pwd) {
+      if (setupRequired) {
+        const trimmed = pwd.trim();
+        if (trimmed.length < 6) {
+          errEl.textContent = '访问密码至少需要 6 位';
+          return;
+        }
+        if (confirmInput && confirmInput.value.trim() !== trimmed) {
+          errEl.textContent = '两次输入的密码不一致';
+          return;
+        }
+      } else if (!pwd) {
         errEl.textContent = '请输入访问密码';
         return;
       }
       submitBtn.disabled = true;
       errEl.textContent = '';
       try {
-        const result = await fetchJson('/api/auth/session', {
+        const endpoint = setupRequired ? '/api/auth/setup' : '/api/auth/session';
+        const result = await fetchJson(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: pwd })
+          body: JSON.stringify({ password: setupRequired ? pwd.trim() : pwd })
         });
         if (!result || result.ok !== true) throw new Error('认证响应无效，请重试');
         auroraToken = '';
         try { sessionStorage.removeItem('auroraToken'); } catch {}
         input.value = '';
+        if (confirmInput) confirmInput.value = '';
         input.onkeydown = null;
+        if (confirmInput) confirmInput.onkeydown = null;
         submitBtn.onclick = null;
         hideDialog('authLockModal');
         resolve();
@@ -6064,9 +6125,11 @@ async function ensureAuthenticated() {
       }
     };
     submitBtn.onclick = submit;
-    input.onkeydown = (e) => {
+    const onEnter = (e) => {
       if (e.key === 'Enter' && !isComposingKey(e)) submit();
     };
+    input.onkeydown = onEnter;
+    if (confirmInput) confirmInput.onkeydown = onEnter;
   });
   return true;
 }

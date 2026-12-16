@@ -132,19 +132,20 @@ function loadApp(t, auth = '', options = {}) {
 }
 
 test('API status reports private-network proxy policy and lite proxy blocks private targets by default', async t => {
-    const app = loadApp(t, '', { env: { ALLOW_PRIVATE_NETWORK_PROXY: '0' } });
+    const app = loadApp(t, 'fixture-pass', { env: { ALLOW_PRIVATE_NETWORK_PROXY: '0' } });
     const server = http.createServer(app.requestHandler);
     const origin = await listen(server);
     t.after(() => close(server));
-    const status = await request(origin + '/api/status', { headers: { origin } });
+    const authHdr = { origin, 'x-aurora-token': 'fixture-pass' };
+    const status = await request(origin + '/api/status', { headers: authHdr });
     assert.equal(status.status, 200);
     assert.equal(JSON.parse(status.body).privateNetworkProxy, false);
     assert.equal(JSON.parse(status.body).privateNetworkProxyLocked, true);
 
-    const settings = await request(origin + '/api/settings', { headers: { origin } });
+    const settings = await request(origin + '/api/settings', { headers: authHdr });
     assert.equal(JSON.parse(settings.body).privateNetworkProxyLocked, true);
     const locked = await request(origin + '/api/settings', {
-        method: 'PUT', headers: { origin, 'content-type': 'application/json' },
+        method: 'PUT', headers: { ...authHdr, 'content-type': 'application/json' },
         body: JSON.stringify({ allowPrivateNetworkProxy: true })
     });
     assert.equal(locked.status, 400);
@@ -153,17 +154,17 @@ test('API status reports private-network proxy policy and lite proxy blocks priv
     const target = await listen(upstream);
     t.after(() => close(upstream));
     const encoded = Buffer.from(target, 'utf8').toString('base64url');
-    const blocked = await request(origin + '/lite-proxy/' + encoded);
+    const blocked = await request(origin + '/lite-proxy/' + encoded, { headers: { 'x-aurora-token': 'fixture-pass' } });
     assert.equal(blocked.status, 403);
     assert.match(blocked.body, /局域网目标访问已关闭/);
 });
 
 test('explicit private-network proxy opt-in is reflected by the authenticated status endpoint', async t => {
-    const app = loadApp(t, '', { env: { ALLOW_PRIVATE_NETWORK_PROXY: '1' } });
+    const app = loadApp(t, 'fixture-pass', { env: { ALLOW_PRIVATE_NETWORK_PROXY: '1' } });
     const server = http.createServer(app.requestHandler);
     const origin = await listen(server);
     t.after(() => close(server));
-    const status = await request(origin + '/api/status', { headers: { origin } });
+    const status = await request(origin + '/api/status', { headers: { origin, 'x-aurora-token': 'fixture-pass' } });
     assert.equal(status.status, 200);
     assert.equal(JSON.parse(status.body).privateNetworkProxy, true);
 
@@ -171,39 +172,40 @@ test('explicit private-network proxy opt-in is reflected by the authenticated st
     const target = await listen(upstream);
     t.after(() => close(upstream));
     const encoded = Buffer.from(target, 'utf8').toString('base64url');
-    const proxied = await request(origin + '/lite-proxy/' + encoded);
+    const proxied = await request(origin + '/lite-proxy/' + encoded, { headers: { 'x-aurora-token': 'fixture-pass' } });
     assert.equal(proxied.status, 200);
     assert.equal(proxied.body, 'private target allowed by explicit opt-in');
 });
 
 test('private-network proxy setting can be toggled live from the settings API', async t => {
-    const app = loadApp(t);
+    const app = loadApp(t, 'fixture-pass');
     const server = http.createServer(app.requestHandler);
     const origin = await listen(server);
     t.after(() => close(server));
+    const authHdr = { origin, 'x-aurora-token': 'fixture-pass', 'content-type': 'application/json' };
     const upstream = http.createServer((_req, res) => res.end('private page'));
     const target = await listen(upstream);
     t.after(() => close(upstream));
     const encoded = Buffer.from(target, 'utf8').toString('base64url');
-    const blocked = await request(origin + '/lite-proxy/' + encoded);
+    const blocked = await request(origin + '/lite-proxy/' + encoded, { headers: { 'x-aurora-token': 'fixture-pass' } });
     assert.equal(blocked.status, 403);
 
     const enabled = await request(origin + '/api/settings', {
-        method: 'PUT', headers: { origin, 'content-type': 'application/json' },
+        method: 'PUT', headers: authHdr,
         body: JSON.stringify({ allowPrivateNetworkProxy: true })
     });
     assert.equal(enabled.status, 200);
     assert.equal(JSON.parse(enabled.body).allowPrivateNetworkProxy, true);
-    const allowed = await request(origin + '/lite-proxy/' + encoded);
+    const allowed = await request(origin + '/lite-proxy/' + encoded, { headers: { 'x-aurora-token': 'fixture-pass' } });
     assert.equal(allowed.status, 200);
     assert.equal(allowed.body, 'private page');
 
     const disabled = await request(origin + '/api/settings', {
-        method: 'PUT', headers: { origin, 'content-type': 'application/json' },
+        method: 'PUT', headers: authHdr,
         body: JSON.stringify({ allowPrivateNetworkProxy: false })
     });
     assert.equal(disabled.status, 200);
-    const deniedAgain = await request(origin + '/lite-proxy/' + encoded);
+    const deniedAgain = await request(origin + '/lite-proxy/' + encoded, { headers: { 'x-aurora-token': 'fixture-pass' } });
     assert.equal(deniedAgain.status, 403);
 });
 
@@ -229,20 +231,21 @@ test('real API handler denies sandbox/foreign calls and accepts authenticated sa
 });
 
 test('bookmark writes reject unsafe colors before persisting markup values', async t => {
-    const app = loadApp(t);
+    const app = loadApp(t, 'fixture-pass');
     const server = http.createServer(app.requestHandler);
     const origin = await listen(server);
     t.after(() => close(server));
+    const headers = { 'content-type': 'application/json', 'x-aurora-token': 'fixture-pass' };
 
     const malicious = await request(origin + '/api/bookmarks', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+        method: 'POST', headers,
         body: JSON.stringify({ title: 'Injected', url: 'https://example.test/', color: '#fff" onmouseover="alert(1)' })
     });
     assert.equal(malicious.status, 201);
     assert.equal(JSON.parse(malicious.body).color, '#165DFF');
 
     const valid = await request(origin + '/api/bookmarks', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+        method: 'POST', headers,
         body: JSON.stringify({ title: 'Valid', url: 'https://example.test/valid', color: '#aBc123' })
     });
     assert.equal(valid.status, 201);
@@ -253,26 +256,27 @@ test('bookmark writes reject unsafe colors before persisting markup values', asy
 
 test('history entry deletion removes only the requested URL and leaves other records intact on retries', async t => {
     const legacy = ['https://docs.test', 'https://docs.test/', 'https://docs.test/path', 'https://docs.test/path/'];
-    const app = loadApp(t, '', { prepare(fixture) {
+    const app = loadApp(t, 'fixture-pass', { prepare(fixture) {
         fs.writeFileSync(path.join(fixture, 'history.json'), JSON.stringify(legacy.map(url => ({ url }))));
     } });
     const server = http.createServer(app.requestHandler);
     const origin = await listen(server);
     t.after(() => close(server));
+    const authHdr = { 'x-aurora-token': 'fixture-pass' };
     const history = origin + '/api/history';
     const urls = ['https://docs.test/?q=一#overview', 'https://docs.test/?q=二#overview'];
     for (const url of urls) {
-        const added = await request(history, { method: 'POST', body: JSON.stringify({ url }) });
+        const added = await request(history, { method: 'POST', headers: authHdr, body: JSON.stringify({ url }) });
         assert.equal(added.status, 201);
     }
-    const revisit = await request(history, { method: 'POST', body: JSON.stringify({ url: legacy[1] }) });
+    const revisit = await request(history, { method: 'POST', headers: authHdr, body: JSON.stringify({ url: legacy[1] }) });
     assert.equal(revisit.status, 201);
-    const entries = JSON.parse((await request(history)).body);
+    const entries = JSON.parse((await request(history, { headers: authHdr })).body);
     assert.deepEqual(entries.map(item => item.url), [legacy[1], urls[1], urls[0], legacy[2], legacy[3]]);
     const remove = (url) => {
         const body = JSON.stringify({ url });
         return request(history + '/entry', {
-            method: 'DELETE', headers: { 'content-length': Buffer.byteLength(body), 'content-type': 'application/json' }, body
+            method: 'DELETE', headers: { ...authHdr, 'content-length': Buffer.byteLength(body), 'content-type': 'application/json' }, body
         });
     };
     assert.equal((await remove('')).status, 400);
@@ -280,25 +284,136 @@ test('history entry deletion removes only the requested URL and leaves other rec
     assert.equal((await remove(urls[0])).status, 200);
     assert.equal((await remove(legacy[0])).status, 200);
     assert.equal((await remove(legacy[2])).status, 200);
-    const remaining = JSON.parse((await request(history)).body);
+    const remaining = JSON.parse((await request(history, { headers: authHdr })).body);
     assert.deepEqual(remaining.map((item) => item.url), [urls[1], legacy[3]]);
 });
 
 test('failed settings persistence does not activate an unpersisted password', async t => {
-    const app = loadApp(t, '', { storage: { writeJson() { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); } } });
+    let failWrites = false;
+    const realStorage = require('../app/server/storage');
+    const app = loadApp(t, '', {
+        storage: {
+            writeJson(file, data) {
+                if (failWrites) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+                return realStorage.writeJson(file, data);
+            }
+        }
+    });
     const server = http.createServer(app.requestHandler);
     const origin = await listen(server);
     t.after(() => close(server));
+    const setup = await request(origin + '/api/auth/setup', {
+        method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'initial-password' })
+    });
+    assert.equal(setup.status, 200);
+    const cookie = setup.headers['set-cookie'][0].split(';')[0];
     const settingsBefore = fs.readFileSync(path.join(app.fixture, 'settings.json'));
+    failWrites = true;
     const result = await request(origin + '/api/settings', {
-        method: 'PUT', headers: { origin, 'content-type': 'application/json' },
+        method: 'PUT', headers: { origin, cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ authPassword: 'uncommitted-password' })
     });
     assert.equal(result.status, 500);
     assert.equal(result.headers['set-cookie'], undefined);
-    const auth = await request(origin + '/api/auth/status');
-    assert.equal(JSON.parse(auth.body).authRequired, false);
+    const stillValid = await request(origin + '/api/status', { headers: { origin, cookie } });
+    assert.equal(stillValid.status, 200);
     assert.deepEqual(fs.readFileSync(path.join(app.fixture, 'settings.json')), settingsBefore);
+});
+
+test('mandatory first-boot auth blocks unauthenticated access, hashes passwords with scrypt, enforces lockout, and migrates legacy plaintext', async t => {
+    const app = loadApp(t, '');
+    const server = http.createServer(app.requestHandler);
+    const origin = await listen(server);
+    t.after(() => close(server));
+
+    // Fresh install requires setup and blocks all business & proxy routes
+    const st0 = await request(origin + '/api/auth/status', { headers: { origin } });
+    assert.equal(st0.status, 200);
+    assert.deepEqual(JSON.parse(st0.body), { authRequired: true, setupRequired: true, envLocked: false, authenticated: false });
+    assert.equal((await request(origin + '/api/status', { headers: { origin } })).status, 401);
+    assert.equal((await request(origin + '/api/bookmarks', { headers: { origin } })).status, 401);
+    assert.equal((await request(origin + '/lite-proxy/aHR0cHM6Ly9leGFtcGxlLmNvbQ')).status, 401);
+
+    // Reject short password
+    const badSetup = await request(origin + '/api/auth/setup', {
+        method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: '12345' })
+    });
+    assert.equal(badSetup.status, 400);
+
+    // First-time setup succeeds and issues HttpOnly cookie
+    const okSetup = await request(origin + '/api/auth/setup', {
+        method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'my-secret-pass' })
+    });
+    assert.equal(okSetup.status, 200);
+    const cookie1 = okSetup.headers['set-cookie'][0].split(';')[0];
+    assert.match(okSetup.headers['set-cookie'][0], /HttpOnly/);
+    const stored = JSON.parse(fs.readFileSync(path.join(app.fixture, 'settings.json'), 'utf8'));
+    assert.equal(Object.hasOwn(stored, 'authPassword'), false);
+    assert.match(stored.authPasswordHash, /^scrypt\$[0-9a-f]{32}\$[0-9a-f]{64}$/);
+
+    // Second setup attempt must fail with 409
+    const dupSetup = await request(origin + '/api/auth/setup', {
+        method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'another-password' })
+    });
+    assert.equal(dupSetup.status, 409);
+
+    // Cannot disable auth with empty password
+    const disableTry = await request(origin + '/api/settings', {
+        method: 'PUT', headers: { origin, cookie: cookie1, 'content-type': 'application/json' },
+        body: JSON.stringify({ authPassword: '' })
+    });
+    assert.equal(disableTry.status, 400);
+
+    // Password rotation invalidates previous session cookie
+    const rotated = await request(origin + '/api/settings', {
+        method: 'PUT', headers: { origin, cookie: cookie1, 'content-type': 'application/json' },
+        body: JSON.stringify({ authPassword: 'rotated-secret-pass' })
+    });
+    assert.equal(rotated.status, 200);
+    const cookie2 = rotated.headers['set-cookie'][0].split(';')[0];
+    assert.equal((await request(origin + '/api/status', { headers: { origin, cookie: cookie1 } })).status, 401);
+    assert.equal((await request(origin + '/api/status', { headers: { origin, cookie: cookie2 } })).status, 200);
+
+    // Logout clears cookie
+    const logout = await request(origin + '/api/auth/logout', { method: 'POST', headers: { origin, cookie: cookie2 } });
+    assert.equal(logout.status, 200);
+    assert.match(logout.headers['set-cookie'][0], /Max-Age=0/);
+
+    // Brute-force lockout after 5 failures
+    for (let i = 0; i < 5; i++) {
+        const fail = await request(origin + '/api/auth/session', {
+            method: 'POST', headers: { origin, 'content-type': 'application/json' },
+            body: JSON.stringify({ password: 'wrong-password' })
+        });
+        assert.equal(fail.status, 401);
+    }
+    const locked = await request(origin + '/api/auth/session', {
+        method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'rotated-secret-pass' })
+    });
+    assert.equal(locked.status, 429);
+
+    // Legacy plaintext authPassword migrates to scrypt hash on startup
+    const legacyApp = loadApp(t, '', {
+        prepare(fixture) {
+            fs.writeFileSync(path.join(fixture, 'settings.json'), JSON.stringify({ authPassword: 'legacy-plain-pass' }));
+        }
+    });
+    const legacySrv = http.createServer(legacyApp.requestHandler);
+    const legacyOrigin = await listen(legacySrv);
+    t.after(() => close(legacySrv));
+    const migratedSettings = JSON.parse(fs.readFileSync(path.join(legacyApp.fixture, 'settings.json'), 'utf8'));
+    assert.equal(Object.hasOwn(migratedSettings, 'authPassword'), false);
+    assert.match(migratedSettings.authPasswordHash, /^scrypt\$/);
+    const legacyLogin = await request(legacyOrigin + '/api/auth/session', {
+        method: 'POST', headers: { origin: legacyOrigin, 'content-type': 'application/json' },
+        body: JSON.stringify({ password: 'legacy-plain-pass' })
+    });
+    assert.equal(legacyLogin.status, 200);
 });
 
 test('fresh startup creates no NAS download directory or records', t => {
@@ -382,17 +497,23 @@ test('certificate downloads remain available before authentication', async t => 
     assert.equal((await request(origin + '/api/settings', { headers: { origin } })).status, 401);
 });
 
-test('real WebSocket handler checks origin before invoking Wisp transport', t => {
-    const app = loadApp(t);
+test('real WebSocket handler checks origin and auth before invoking Wisp transport', t => {
+    const app = loadApp(t, 'fixture-pass');
     vm.runInContext('var transportCalls = 0; wispRouteRequest = () => { transportCalls++; };', app.context);
     for (const origin of [undefined, 'null', 'http://evil.test']) {
         let destroyed = false;
-        const req = browserRequest(origin === undefined ? {} : { origin });
+        const req = browserRequest(origin === undefined ? { 'x-aurora-token': 'fixture-pass' } : { origin, 'x-aurora-token': 'fixture-pass' });
         req.url = '/wisp/';
         app.upgradeHandler(req, { destroy() { destroyed = true; } }, Buffer.alloc(0));
         assert.equal(destroyed, true);
     }
-    const req = browserRequest({ origin: 'http://nas.local:18920' });
+    let unauthDestroyed = false;
+    const unauthReq = browserRequest({ origin: 'http://nas.local:18920' });
+    unauthReq.url = '/wisp/';
+    app.upgradeHandler(unauthReq, { destroy() { unauthDestroyed = true; } }, Buffer.alloc(0));
+    assert.equal(unauthDestroyed, true);
+
+    const req = browserRequest({ origin: 'http://nas.local:18920', 'x-aurora-token': 'fixture-pass' });
     req.url = '/wisp/';
     app.upgradeHandler(req, { destroy() { assert.fail('valid socket destroyed'); } }, Buffer.alloc(0));
     assert.equal(vm.runInContext('transportCalls', app.context), 1);
