@@ -49,11 +49,12 @@
 
 | 维度 | 特性说明 |
 | --- | --- |
-| **双内核代理** | 默认启用 **Scramjet**（Service Worker + Wisp）提供高兼容性代理，并内置**轻量基础代理**作为回退与内网访问方案 |
-| **原生轻量部署** | 内置独立 Node.js 运行时，零 Docker 依赖，单包支持 **ARM64** 与 **x86_64** 架构 |
-| **现代浏览体验** | 多标签页、标签休眠与关闭恢复、书签栏、历史记录、聚合搜索、页内查找、浅色 / 深色主题 |
+| **双内核代理** | 默认启用 **Scramjet**（Service Worker + Wisp）提供高兼容性代理，并内置**轻量基础代理**作为回退与内网访问方案；全链路加固新窗口拦截，避免弹窗逃逸至宿主浏览器 |
+| **原生轻量部署** | 内置独立 Node.js 运行时（约 49 MB），零 Docker 依赖，单包支持 **ARM64** 与 **x86_64** 架构；支持飞牛原生安装/配置向导自定义 HTTP / HTTPS 端口 |
+| **现代浏览体验** | 多标签页、标签休眠与**会话持久化恢复**、书签 **HTML / JSON 导入导出**、历史记录、页内查找、浅色 / 深色主题与**自定义启动页壁纸**（纯色 / 图片 + 模糊） |
+| **搜索与标识** | 内置 4 大搜索引擎 + **一键添加热门引擎** + 粘贴搜索页网址自动识别添加，内置 `g / b / gh / bili / zh / yt / wiki` **快捷搜索词**；支持桌面 / 移动 **User-Agent 切换** |
 | **强制访问鉴权** | 首次使用强制设置 ≥ 6 位访问密码，`scrypt` 随机盐哈希存储，支持防爆破限流、修改密码自动轮换会话与退出登录 |
-| **HTTPS 与自检** | 内置 HTTPS（端口 `18921`）、自定义证书与本地根 CA 下载，提供一键「连接自检」排查环境问题 |
+| **HTTPS 与自检** | 内置 HTTPS（默认 `18921`）、自定义证书与本地根 CA 下载，提供一键「连接自检」与 4 分页清爽设置界面 |
 
 > **边界说明**：网页仍由访问设备的浏览器渲染，部分站点的登录、视频、验证码、弹窗和存储能力可能受代理及客户端安全策略影响，不承诺与完整桌面浏览器完全等同的站点兼容性。
 
@@ -70,8 +71,8 @@
 | **x86_64** | [fn-browser-x86_64.fpk](https://github.com/huidegit2/Aurora-Browser/releases/latest/download/fn-browser-x86_64.fpk) |
 | **ARM64** | [fn-browser-arm64.fpk](https://github.com/huidegit2/Aurora-Browser/releases/latest/download/fn-browser-arm64.fpk) |
 
-1. 按 NAS 的 CPU 架构下载对应 `.fpk` 安装包，在 **fnOS 应用中心 → 手动安装** 中完成安装。
-2. 启动应用后，通过 fnOS 桌面入口打开极光浏览器（默认 HTTPS 入口端口 `18921`，HTTP 端口 `18920`）。
+1. 按 NAS 的 CPU 架构下载对应 `.fpk` 安装包，在 **fnOS 应用中心 → 手动安装** 中完成安装（安装向导默认端口 HTTP `18920` / HTTPS `18921`，可按需自定义，安装后亦可随时在「应用中心 → 极光浏览器 → 配置」中修改并自动同步桌面图标）。
+2. 启动应用后，通过 fnOS 桌面入口打开极光浏览器。
 3. 首次打开时，按弹窗提示设置至少 6 位访问密码并确认解锁。
 4. 若浏览器提示证书不受信任，请参考下方 [首次连接与证书](#首次连接与证书) 完成配置，并通过菜单中的 **连接自检** 确认内核状态。
 
@@ -133,7 +134,9 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 | **Windows / Android** | 下载 `http://192.168.1.10:18920/aurora-ca.crt`<br>Windows 导入当前用户的「受信任的根证书颁发机构」；Android 在设置中搜索「安装证书」选择「CA 证书」 |
 | **iPhone / iPad** | 用 Safari 下载 `http://192.168.1.10:18920/aurora-ca.mobileconfig`<br>在「通用 → VPN 与设备管理」安装描述文件后，再到「通用 → 关于本机 → 证书信任设置」开启完全信任 |
 
-完成后重新打开 `https://192.168.1.10:18921`，并查看「连接自检」。仅忽略浏览器证书警告无法保证 Service Worker 可用；飞牛 App 内置页面与系统浏览器的证书信任策略也可能存在差异。
+完成后重新打开 `https://192.168.1.10:18921`，并查看「连接自检」。仅忽略浏览器证书警告无法保证 Service Worker 可用。
+
+> **关于飞牛手机 App 内网访问**：飞牛 App 内置 WebView 在局域网直连 IP 时受系统安全策略限制，不会信任用户手动安装的根证书，因此无法激活 Scramjet 满血内核（会自动回退轻量内核）。如需在手机上使用满血内核，建议改用**手机系统浏览器**（Chrome / Safari + 信任根证书），或通过 **FN Connect 域名** / **配置自有正式域名证书**打开。
 
 > **两条 TLS 链路说明**：
 > - **访问设备 → Aurora**：入口证书决定能否正常打开应用及启用 Service Worker。
@@ -155,7 +158,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 代码推送或合并到 `main` 后，[发布工作流](.github/workflows/release.yml) 会自动执行：
 
-1. 静态语法检查、Node 回归测试（99 项）与 Python 版本逻辑测试（11 项）。
+1. 静态语法检查、Node 回归测试（104 项）与 Python 版本逻辑测试（11 项）。
 2. 自动计算版本号并构建 **ARM64** 与 **x86_64** 双架构 `.fpk`。
 3. 发布 GitHub Release 并同步更新 FnDepot `fnpack.json` 索引与 SHA-256 校验值。
 
@@ -172,7 +175,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 | [app/server](app/server) | Node.js 服务端、鉴权与限流、轻量代理、TLS 与存储模块 |
 | [app/www](app/www) | 浏览器前端界面、Scramjet Service Worker 与交互逻辑 |
 | [app/ui](app/ui) | fnOS 桌面入口配置与应用图标 |
-| [cmd](cmd) / [config](config) | fnOS 应用生命周期脚本、权限与资源声明 |
+| [cmd](cmd) / [config](config) / [wizard](wizard) | fnOS 应用生命周期脚本、权限与资源声明、安装/配置向导 |
 | [scripts](scripts) | 图标生成、更新日志提取与发布版本脚本 |
 | [tests](tests) | 前端、安全与版本逻辑自动化回归测试 |
 

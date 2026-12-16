@@ -1,5 +1,52 @@
 # 更新日志
 
+## [1.0.40] - 2026-12-16
+
+### 新窗口拦截加固
+
+- **提前注入弹窗守卫**：将 `installFramePopupGuards` 接入 Scramjet `frame.hooks.init.post`，在页面脚本执行前即刻生效，解决 Bilibili 等重型 SPA 站点在页面 `load` 完成前点击卡片逃逸到宿主浏览器的问题。
+- **补全常见新窗口逃逸路径**：拦截空 `window.open('', '_blank')` 返回代理 `location`（覆盖后续 `popup.location.href = ...`）、拦截离屏 `HTMLAnchorElement.prototype.click`、拦截任意非 `_self/_parent/_top` 的 `target` 以及 `<form target="_blank">` 提交，并兼容 Scramjet 重写的 `scramjet-attr-href`。
+
+### 设置重构与搜索引擎易用性升级
+
+- **4 分页清爽设置**：将设置弹窗重构为「外观与习惯 / 搜索引擎 / 书签与标识 / 安全与连接」四个分类标签页，层级更清晰。
+- **傻瓜式自定义搜索引擎**：新增一键添加热门引擎胶囊（秘塔 AI、Kagi、Yandex、Startpage、GitHub、Bilibili、知乎、小红书）；手动添加支持直接粘贴任意搜索结果页网址，自动识别 `q` / `wd` / `keyword` / `query` / `text` 等查询参数并转换为 `%s` 模板；快捷短词收纳至折叠高级选项。
+- **飞牛 App 内网提示**：在 HTTP 引导条与证书说明中明确提示飞牛 App 内置 WebView 在局域网自签名证书下的限制，引导使用系统浏览器或 FN Connect / 正式域名启用满血内核。
+
+## [1.0.39] - 2026-12-16
+
+### 飞牛原生自定义端口向导
+
+- 新增飞牛 fnOS 原生安装向导（`wizard/install`）与配置向导（`wizard/config`），支持在安装时及安装后（应用中心 → 配置）自定义 HTTP（默认 `18920`）与 HTTPS（默认 `18921`）端口。
+- 回调脚本（`cmd/install_callback`、`cmd/config_callback`、`cmd/upgrade_callback`）严格校验端口范围 `1024–65535` 且互不相同，持久化保存至 `$TRIM_PKGVAR/ports.env` 并自动同步 `app/ui/config`，确保飞牛桌面图标自动跳转新端口并在升级时保留自定义端口。
+- 设置页「安全与连接」实时展示当前监听的 HTTP / HTTPS 端口。
+
+## [1.0.38] - 2026-12-16
+
+### 功能增强与包体瘦身
+
+- **自定义搜索引擎与快捷搜索词（Search Bangs）**：支持新增、切换、删除最多 20 个自定义搜索引擎（支持 `%s` / `{q}` 占位符与自定义短词），内置 `g`、`b`、`bi`、`ddg`、`gh`、`bili`、`zh`、`yt`、`wiki` 快捷搜索词，联动地址栏与起始页。
+- **书签导入 / 导出**：新增 `POST /api/bookmarks/import`（自动校验 `http/https` 并去重合并），支持导入 Chrome / Edge / Safari 导出的 Netscape HTML 书签或极光 JSON 备份，支持一键导出 HTML / JSON。
+- **标签页会话持久化**：默认开启启动时恢复上次打开的标签页（后台标签以休眠态恢复，秒开省内存），可在设置中随时开关。
+- **自定义启动页壁纸**：支持默认极光、纯色背景（6 款预设色板 + 自定义取色器）与自定义图片壁纸（支持链接或本地上传自动 Canvas 压缩），支持 0–20px 背景模糊调节。
+- **自定义 User-Agent 切换**：支持跟随浏览器、桌面版 Chrome / Safari、移动版 iPhone / Android 及自定义 UA，同时作用于 Scramjet 与轻量代理。
+- **无风险轻量瘦身**：`build.sh` 在打包阶段清理 `node_modules` 中的 `.map`、`.d.ts`、冗余文档与未使用变体，单架构 FPK 体积缩减至约 49 MB。
+
+## [1.0.36] - 2026-12-16
+
+### 界面修复
+
+- 修复访问密码初始化与解锁弹窗中 `.auth-lock-input` 继承 `flex: 1` 导致在纵向 Flex 容器中被压扁的问题，将输入框高度提升至 `42px` 并优化弹窗宽度（`440px`）与内部间距。
+
+## [1.0.35] - 2026-12-16
+
+### 强制访问鉴权
+
+- **默认拒绝（Fail-Closed）**：未配置访问密码或未认证时，拒绝所有业务 API、`/lite-proxy/*` 与 `/wisp/` WebSocket 连接（返回 `401` / 断开连接），禁止在设置中清空密码关闭保护。
+- **首次强制设密**：新增 `POST /api/auth/setup` 与首次访问初始化弹窗，要求设置 6–128 位访问密码并二次确认。
+- **安全哈希与会话管理**：访问密码改为 `crypto.scrypt` + 16 字节随机盐哈希存储（兼容旧版明文密码启动自动迁移），支持修改密码自动轮换会话密钥使旧设备失效，新增 `POST /api/auth/logout` 退出登录接口。
+- **防爆破限流**：同一来源 IP 连续 5 次密码验证失败锁定 60 秒（返回 `429 Too Many Requests`）。
+
 ## [1.0.34] - 2026-12-14
 
 ### 导航与标签页
