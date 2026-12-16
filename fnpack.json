@@ -431,6 +431,22 @@
               "size": 41769603
             }
           }
+        },
+        "1.0.40": {
+          "changelog": "极光浏览器 Aurora v1.0.40\n\n- fix: 加固 Scramjet 新窗口拦截、重构设置分页并简化自定义搜索引擎 (bc062a4)\n- chore: update fnpack.json for v1.0.39 [skip ci] (bdc3d84)",
+          "updated_at": "2026-12-16T09:49:12+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.40/fn-browser-arm64.fpk",
+              "sha256": "05219958fa7a2b806aed4125ed4e1d9f9f1bf1197e0bf672733ba8d22f56638a",
+              "size": 41732798
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.40/fn-browser-x86_64.fpk",
+              "sha256": "30061da2517c2a3ce715d0411b5dd792cc2839d49bb1613f4dc6e0655d183727",
+              "size": 41771662
+            }
+          }
         }
       }
     }
