@@ -51,7 +51,7 @@ fi
 
 echo "==> [3/6] 安装服务端生产依赖 (跳过 native optional 包以保证跨架构)..."
 if command -v npm >/dev/null 2>&1; then
-    (cd app/server && npm ci --omit=dev --omit=optional --no-bin-links)
+    (cd app/server && npm ci --omit=dev --omit=optional --no-bin-links --ignore-scripts)
 else
     echo "警告: 当前环境无 npm，包内将不含 Scramjet 依赖，运行时会回退到轻量内核。"
 fi
