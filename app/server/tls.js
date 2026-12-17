@@ -166,7 +166,17 @@ function generateSelfSignedCertPair(domains = ['localhost'], days = 90, existing
         ['2.5.4.10', 'Aurora']
     ]);
 
-    const sanEntries = list.map((d) => derTag(0x82, Buffer.from(String(d), 'ascii')));
+    const sanEntries = list.map((d) => {
+        const s = String(d).trim();
+        const ipv4 = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+        if (ipv4) {
+            const octets = ipv4.slice(1).map(Number);
+            if (octets.every((o) => o >= 0 && o <= 255)) {
+                return derTag(0x87, Buffer.from(octets));
+            }
+        }
+        return derTag(0x82, Buffer.from(s, 'ascii'));
+    });
     const sanExt = derTag(0x30, [derOid('2.5.29.17'), derTag(0x04, derTag(0x30, sanEntries))]);
     const bcExt = derTag(0x30, [derOid('2.5.29.19'), derTag(0x04, derTag(0x30, Buffer.alloc(0)))]);
     const extensions = derTag(0xa3, derTag(0x30, [bcExt, sanExt]));
@@ -642,7 +652,9 @@ function createTlsManager({
         fs.mkdirSync(tlsDir, { recursive: true });
         if (!forge) {
             const sans = collectServerCertSans();
-            const fallback = generateSelfSignedCertPair(sans.dnsNames.length ? sans.dnsNames : ['localhost'], 365, null, 'Aurora Local CA');
+            const ipv4s = (sans.ips || []).filter((ip) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip));
+            const fallbackNames = [...(sans.dnsNames.length ? sans.dnsNames : ['localhost']), ...ipv4s];
+            const fallback = generateSelfSignedCertPair(fallbackNames, 365, null, 'Aurora Local CA');
             caCertDerBuffer = fallback.certDer;
             caFingerprint = crypto.createHash('sha1').update(fallback.certDer).digest('hex');
             caCertUuid = uuidFromHex(caFingerprint, 0);
