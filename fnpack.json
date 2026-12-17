@@ -447,6 +447,22 @@
               "size": 50775811
             }
           }
+        },
+        "1.0.41": {
+          "changelog": "### 完整 HTTPS 证书方案（内网免装 CA 运行 Scramjet内核）\n\n- **内置零依赖 ACME v2 (DNS-01) 自动申请与续期**：支持 **Cloudflare API Token**、**阿里云 DNS AccessKey**、**腾讯云 DNSPod SecretId/SecretKey**，无需公网 IP 与 80/443 端口，将公网域名 A 记录指向 NAS 内网 IP 即可免费签发 Let's Encrypt 正规证书（支持泛域名与 Staging 测试模式），签发后自动清理 TXT 记录并在到期前 30 天后台自动续期；凭据以 `0600` 权限独立存储并对前端严格脱敏。\n- **飞牛 fnOS 系统证书自动探测与同步**：自动扫描 `/usr/trim/etc/network_cert_all.conf` 与 `/usr/trim/var/trim_connect/ssls/` 下的有效域名证书，一键热启用并定时同步续期。\n- **网页热导入自定义证书 + SNI 多源热切换**：支持在设置页上传或粘贴 PEM 证书链与私钥，校验密钥配对后通过 `setSecureContext` 实时热加载，无需重启；访问证书覆盖域名时自动下发正规域名证书（Android 飞牛 App 与局域网设备均可免装 CA 直接使用 Scramjet内核），访问局域网 IP 时自动回退本机 CA。\n\n### Microsoft Edge (Fluent 2) 界面全面重构\n\n- **一体化桌面顶栏与收藏夹栏**：参照 Windows 11 Microsoft Edge 重构顶栏标签带（200–236px 弹性宽度、活动标签底部外展圆角弧度、线框地球图标、居中矢量按钮）、胶囊地址栏、统一 `1.75px` 线宽 Fluent 2 工具栏图标，以及融合 16×16 站点图标的无缝收藏夹栏。\n- **Edge 双栏设置中心与历史/收藏夹侧边栏**：设置弹窗升级为仿 `edge://settings` 双栏布局（左侧图标导航 + 指示竖条、Fluent 2 原生切换开关与下划线输入框）；历史与收藏夹侧边栏新增实时搜索框、按日期（今天/昨天/更早）与分类归类、`20×20` 站点图标与悬停操作按钮。\n- **简洁起始页与无框状态提示**：首页改为居中紧凑悬浮快捷瓷贴 + 末尾中性 `+ 添加` 瓷贴，左下角内核状态在静止态完全去框、仅在悬停或加载/报错/缩放时自动补底。\n\n### 新增实用功能与文档同步\n\n- **书签在线编辑**：新增 `PUT /api/bookmarks/:id` 接口，首页快捷瓷贴与收藏夹侧边栏均支持直接编辑书签标题、网址与分组。\n- **必应每日一图壁纸**：新增 `/api/wallpaper/bing` 后端 6 小时缓存代理，支持在设置页开启 Edge 同款必应每日壁纸与模糊调节。\n- **固定标签页、单页切内核与扫码接力**：支持右键固定标签页（靠左图标态、防误关、支持会话恢复）、单标签页快捷切换轻量 / Scramjet内核、一键复制当前网址与零依赖纯前端二维码手机扫码打开。\n- **文档与商店同步**：全仓库术语统一为「Scramjet内核」，同步更新 README、排障/开发文档、飞牛应用中心介绍（`manifest` / `fnpack.json`）及 3 张 `1920×1080` 高清预览图。",
+          "updated_at": "2026-12-17T02:51:47+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.41/com.aurora.app-arm64.fpk",
+              "sha256": "2a94afd7e0d3947122521fb8c0e6c06e4b344668b0a299186ee010fbe3d9a8a6",
+              "size": 41769623
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.41/com.aurora.app-x86_64.fpk",
+              "sha256": "0dc56955cd11f3d91b4ecb6f9af3661113e09bfb0af70862a71fae6143c569e7",
+              "size": 41803350
+            }
+          }
         }
       }
     }
