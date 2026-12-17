@@ -7,12 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const forge = require(require.resolve('node-forge', { paths: [path.resolve(__dirname, '../app/server')] }));
 const {
     inspectCertPair,
     hostnameMatchesCert,
     parseFnosCertConf,
     discoverFnosCertFiles,
+    generateSelfSignedCertPair,
     createTlsManager
 } = require('../app/server/tls');
 const {
@@ -23,25 +23,8 @@ const {
 } = require('../app/server/acme');
 const { readJson } = require('../app/server/storage');
 
-function generateTestCert(domains = ['aurora.example.com'], days = 90) {
-    const keys = forge.pki.rsa.generateKeyPair(2048);
-    const cert = forge.pki.createCertificate();
-    cert.publicKey = keys.publicKey;
-    cert.serialNumber = '01' + crypto.randomBytes(8).toString('hex');
-    cert.validity.notBefore = new Date(Date.now() - 3600 * 1000);
-    cert.validity.notAfter = new Date(Date.now() + days * 24 * 3600 * 1000);
-    const cn = domains[0];
-    cert.setSubject([{ name: 'commonName', value: cn }, { name: 'organizationName', value: 'Test CA' }]);
-    cert.setIssuer([{ name: 'commonName', value: 'Test Issuer' }, { name: 'organizationName', value: 'Test CA' }]);
-    cert.setExtensions([
-        { name: 'basicConstraints', cA: false },
-        { name: 'subjectAltName', altNames: domains.map((value) => ({ type: 2, value })) }
-    ]);
-    cert.sign(keys.privateKey, forge.md.sha256.create());
-    return {
-        certPem: forge.pki.certificateToPem(cert),
-        keyPem: forge.pki.privateKeyToPem(keys.privateKey)
-    };
+function generateTestCert(domains = ['aurora.example.com'], days = 90, existingKeyPem = null) {
+    return generateSelfSignedCertPair(domains, days, existingKeyPem, 'Test Issuer');
 }
 
 function makeTempDir(t) {
@@ -274,18 +257,8 @@ test('ACME v2 DNS-01 completes full RFC 8555 flow with ES256 verification, badNo
     manager.saveAcmeCert = ({ certPem, keyPem }) => {
         assert.ok(certPem.includes('BEGIN CERTIFICATE'));
         assert.ok(keyPem.includes('BEGIN RSA PRIVATE KEY'));
-        const priv = forge.pki.privateKeyFromPem(keyPem);
-        const pub = forge.pki.setRsaPublicKey(priv.n, priv.e);
-        const cert = forge.pki.createCertificate();
-        cert.publicKey = pub;
-        cert.serialNumber = '01';
-        cert.validity.notBefore = new Date(Date.now() - 3600 * 1000);
-        cert.validity.notAfter = new Date(Date.now() + 90 * 24 * 3600 * 1000);
-        cert.setSubject([{ name: 'commonName', value: 'aurora.lan.example.com' }]);
-        cert.setIssuer([{ name: 'commonName', value: 'Let\'s Encrypt Mock' }]);
-        cert.setExtensions([{ name: 'subjectAltName', altNames: [{ type: 2, value: 'aurora.lan.example.com' }] }]);
-        cert.sign(priv, forge.md.sha256.create());
-        const status = origSaveAcme({ certPem: forge.pki.certificateToPem(cert), keyPem });
+        const matched = generateTestCert(['aurora.lan.example.com'], 90, keyPem);
+        const status = origSaveAcme({ certPem: matched.certPem, keyPem });
         savedCertDomains = status.activeCert.domains;
         return status;
     };

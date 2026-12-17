@@ -1066,7 +1066,7 @@ test('bookmark import deduplicates, rejects unsafe URLs, and wallpaper/UA/sessio
 });
 
 test('TLS and ACME management APIs enforce auth/origin, validate PEMs, hot-reload custom certs, and mask ACME secrets', async t => {
-    const forge = require(require.resolve('node-forge', { paths: [path.resolve(__dirname, '../app/server')] }));
+    const { generateSelfSignedCertPair } = require('../app/server/tls');
     const app = loadApp(t, 'tls-secret-token', { realTls: true });
     const srv = http.createServer(app.requestHandler);
     const origin = await listen(srv);
@@ -1094,23 +1094,13 @@ test('TLS and ACME management APIs enforce auth/origin, validate PEMs, hot-reloa
     assert.equal(badCert.status, 400);
 
     // 4) Valid PEM pair is accepted and then cleanly deleted
-    const keys = forge.pki.rsa.generateKeyPair(2048);
-    const cert = forge.pki.createCertificate();
-    cert.publicKey = keys.publicKey;
-    cert.serialNumber = '01';
-    cert.validity.notBefore = new Date(Date.now() - 3600 * 1000);
-    cert.validity.notAfter = new Date(Date.now() + 90 * 24 * 3600 * 1000);
-    cert.setSubject([{ name: 'commonName', value: 'lan.example.com' }]);
-    cert.setIssuer([{ name: 'commonName', value: 'lan.example.com' }]);
-    cert.setExtensions([{ name: 'subjectAltName', altNames: [{ type: 2, value: 'lan.example.com' }] }]);
-    cert.sign(keys.privateKey, forge.md.sha256.create());
-
+    const generated = generateSelfSignedCertPair(['lan.example.com'], 90);
     const goodCert = await request(`${origin}/api/tls/custom`, {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({
-            certPem: forge.pki.certificateToPem(cert),
-            keyPem: forge.pki.privateKeyToPem(keys.privateKey)
+            certPem: generated.certPem,
+            keyPem: generated.keyPem
         })
     });
     assert.equal(goodCert.status, 200);

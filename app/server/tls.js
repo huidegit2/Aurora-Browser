@@ -57,6 +57,139 @@ function splitPemCertificates(pem) {
     return matches ? matches : [];
 }
 
+// Pure-Node DER ASN.1 X.509 v3 self-signed certificate builder (zero third-party dependency fallback)
+function derLen(len) {
+    if (len < 0x80) return Buffer.from([len]);
+    const bytes = [];
+    let n = len;
+    while (n > 0) {
+        bytes.unshift(n & 0xff);
+        n >>= 8;
+    }
+    return Buffer.from([0x80 | bytes.length, ...bytes]);
+}
+
+function derTag(tag, content) {
+    const body = Buffer.isBuffer(content) ? content : Buffer.concat(content);
+    return Buffer.concat([Buffer.from([tag]), derLen(body.length), body]);
+}
+
+function derInt(buf) {
+    let b = Buffer.isBuffer(buf) ? buf : Buffer.from([buf]);
+    let i = 0;
+    while (i < b.length - 1 && b[i] === 0 && (b[i + 1] & 0x80) === 0) i++;
+    b = b.subarray(i);
+    if (b[0] & 0x80) b = Buffer.concat([Buffer.from([0x00]), b]);
+    return derTag(0x02, b);
+}
+
+function derOid(dotStr) {
+    const parts = dotStr.split('.').map(Number);
+    const out = [parts[0] * 40 + parts[1]];
+    for (let i = 2; i < parts.length; i++) {
+        let v = parts[i];
+        const tmp = [v & 0x7f];
+        v >>= 7;
+        while (v > 0) {
+            tmp.unshift((v & 0x7f) | 0x80);
+            v >>= 7;
+        }
+        out.push(...tmp);
+    }
+    return derTag(0x06, Buffer.from(out));
+}
+
+function derBitString(buf) {
+    return derTag(0x03, Buffer.concat([Buffer.from([0x00]), buf]));
+}
+
+function derTime(date) {
+    const pad = (n, w = 2) => String(n).padStart(w, '0');
+    const y = date.getUTCFullYear();
+    const rest =
+        pad(date.getUTCMonth() + 1) +
+        pad(date.getUTCDate()) +
+        pad(date.getUTCHours()) +
+        pad(date.getUTCMinutes()) +
+        pad(date.getUTCSeconds()) +
+        'Z';
+    if (y >= 1950 && y <= 2049) {
+        return derTag(0x17, Buffer.from(pad(y % 100) + rest, 'ascii'));
+    }
+    return derTag(0x18, Buffer.from(pad(y, 4) + rest, 'ascii'));
+}
+
+function derName(attrs) {
+    return derTag(
+        0x30,
+        attrs.map(([oid, val]) => derTag(0x31, derTag(0x30, [derOid(oid), derTag(0x0c, Buffer.from(String(val), 'utf8'))])))
+    );
+}
+
+function derToPem(der, label) {
+    const b64 = der.toString('base64').replace(/.{1,64}/g, '$&\n');
+    return `-----BEGIN ${label}-----\n${b64.trimEnd()}\n-----END ${label}-----\n`;
+}
+
+function generateSelfSignedCertPair(domains = ['localhost'], days = 90, existingKeyPem = null, issuerCn = null) {
+    let keyPem = existingKeyPem;
+    let privKeyObj;
+    let spkiDer;
+    if (existingKeyPem) {
+        privKeyObj = crypto.createPrivateKey(existingKeyPem);
+        spkiDer = crypto.createPublicKey(privKeyObj).export({ type: 'spki', format: 'der' });
+    } else {
+        const pair = crypto.generateKeyPairSync('rsa', {
+            modulusLength: 2048,
+            publicKeyEncoding: { type: 'spki', format: 'der' },
+            privateKeyEncoding: { type: 'pkcs1', format: 'pem' }
+        });
+        spkiDer = pair.publicKey;
+        keyPem = pair.privateKey;
+        privKeyObj = crypto.createPrivateKey(keyPem);
+    }
+
+    const list = Array.isArray(domains) && domains.length > 0 ? domains : ['localhost'];
+    const cn = String(list[0]);
+    const sha256WithRsa = derTag(0x30, [derOid('1.2.840.113549.1.1.11'), derTag(0x05, Buffer.alloc(0))]);
+    const serial = Buffer.concat([Buffer.from([0x01]), crypto.randomBytes(8)]);
+    const now = Date.now();
+    const notBefore = new Date(now - 3600 * 1000);
+    const notAfter = new Date(now + days * 24 * 3600 * 1000);
+
+    const subject = derName([
+        ['2.5.4.3', cn],
+        ['2.5.4.10', 'Aurora']
+    ]);
+    const issuer = derName([
+        ['2.5.4.3', issuerCn || cn],
+        ['2.5.4.10', 'Aurora']
+    ]);
+
+    const sanEntries = list.map((d) => derTag(0x82, Buffer.from(String(d), 'ascii')));
+    const sanExt = derTag(0x30, [derOid('2.5.29.17'), derTag(0x04, derTag(0x30, sanEntries))]);
+    const bcExt = derTag(0x30, [derOid('2.5.29.19'), derTag(0x04, derTag(0x30, Buffer.alloc(0)))]);
+    const extensions = derTag(0xa3, derTag(0x30, [bcExt, sanExt]));
+
+    const tbs = derTag(0x30, [
+        derTag(0xa0, derInt(2)), // v3
+        derInt(serial),
+        sha256WithRsa,
+        issuer,
+        derTag(0x30, [derTime(notBefore), derTime(notAfter)]),
+        subject,
+        spkiDer,
+        extensions
+    ]);
+    const sig = crypto.sign('sha256', tbs, privKeyObj);
+    const certDer = derTag(0x30, [tbs, sha256WithRsa, derBitString(sig)]);
+    return {
+        certPem: derToPem(certDer, 'CERTIFICATE'),
+        keyPem,
+        certDer
+    };
+}
+
 function extractDomainsFromX509(x509) {
     const domains = [];
     const push = (name) => {
@@ -500,14 +633,23 @@ function createTlsManager({
 
     function ensureLocalCaMaterial() {
         if (localCaMaterial) return localCaMaterial;
-        let forge;
+        let forge = null;
         try {
             forge = require('node-forge');
-        } catch (err) {
-            console.log(`[fn-browser] node-forge 不可用，本机 CA 不可用（${err.message}）`);
-            return null;
+        } catch {
+            forge = null;
         }
         fs.mkdirSync(tlsDir, { recursive: true });
+        if (!forge) {
+            const sans = collectServerCertSans();
+            const fallback = generateSelfSignedCertPair(sans.dnsNames.length ? sans.dnsNames : ['localhost'], 365, null, 'Aurora Local CA');
+            caCertDerBuffer = fallback.certDer;
+            caFingerprint = crypto.createHash('sha1').update(fallback.certDer).digest('hex');
+            caCertUuid = uuidFromHex(caFingerprint, 0);
+            caProfileUuid = uuidFromHex(crypto.createHash('sha256').update(fallback.certDer).digest('hex'), 0);
+            localCaMaterial = inspectCertPair(fallback.certPem, fallback.keyPem);
+            return localCaMaterial;
+        }
         const ca = loadOrCreateCa(forge);
         const sans = collectServerCertSans();
         const serverCert = loadOrIssueServerCert(forge, ca, sans);
@@ -798,5 +940,6 @@ module.exports = {
     hostnameMatchesCert,
     parseFnosCertConf,
     discoverFnosCertFiles,
+    generateSelfSignedCertPair,
     createTlsManager
 };

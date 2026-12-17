@@ -162,28 +162,64 @@ function signJws({ privateKeyObj, jwk, kid, nonce, url, payload }) {
     });
 }
 
-function generateCsrAndKey(domains) {
-    const forge = require('node-forge');
-    const keys = forge.pki.rsa.generateKeyPair(2048);
-    const csr = forge.pki.createCertificationRequest();
-    csr.publicKey = keys.publicKey;
-    csr.setSubject([{ name: 'commonName', value: domains[0] }]);
-    csr.setAttributes([
-        {
-            name: 'extensionRequest',
-            extensions: [
-                {
-                    name: 'subjectAltName',
-                    altNames: domains.map((value) => ({ type: 2, value }))
-                }
-            ]
+function derLen(len) {
+    if (len < 0x80) return Buffer.from([len]);
+    const bytes = [];
+    let n = len;
+    while (n > 0) {
+        bytes.unshift(n & 0xff);
+        n >>= 8;
+    }
+    return Buffer.from([0x80 | bytes.length, ...bytes]);
+}
+
+function derTag(tag, content) {
+    const body = Buffer.isBuffer(content) ? content : Buffer.concat(content);
+    return Buffer.concat([Buffer.from([tag]), derLen(body.length), body]);
+}
+
+function derOid(dotStr) {
+    const parts = dotStr.split('.').map(Number);
+    const out = [parts[0] * 40 + parts[1]];
+    for (let i = 2; i < parts.length; i++) {
+        let v = parts[i];
+        const tmp = [v & 0x7f];
+        v >>= 7;
+        while (v > 0) {
+            tmp.unshift((v & 0x7f) | 0x80);
+            v >>= 7;
         }
+        out.push(...tmp);
+    }
+    return derTag(0x06, Buffer.from(out));
+}
+
+function generateCsrAndKey(domains) {
+    const { publicKey: spkiDer, privateKey: keyPem } = crypto.generateKeyPairSync('rsa', {
+        modulusLength: 2048,
+        publicKeyEncoding: { type: 'spki', format: 'der' },
+        privateKeyEncoding: { type: 'pkcs1', format: 'pem' }
+    });
+    const privKeyObj = crypto.createPrivateKey(keyPem);
+    const subject = derTag(0x30, [
+        derTag(0x31, derTag(0x30, [derOid('2.5.4.3'), derTag(0x0c, Buffer.from(String(domains[0]), 'utf8'))]))
     ]);
-    csr.sign(keys.privateKey, forge.md.sha256.create());
-    const derBytes = forge.asn1.toDer(forge.pki.certificationRequestToAsn1(csr)).getBytes();
-    const csrB64Url = base64url(Buffer.from(derBytes, 'binary'));
-    const keyPem = forge.pki.privateKeyToPem(keys.privateKey);
-    return { csrB64Url, keyPem };
+    const sanEntries = domains.map((d) => derTag(0x82, Buffer.from(String(d), 'ascii')));
+    const sanExt = derTag(0x30, [derOid('2.5.29.17'), derTag(0x04, derTag(0x30, sanEntries))]);
+    const extReqAttr = derTag(0x30, [
+        derOid('1.2.840.113549.1.9.14'),
+        derTag(0x31, derTag(0x30, [sanExt]))
+    ]);
+    const cri = derTag(0x30, [
+        derTag(0x02, Buffer.from([0x00])), // version 0
+        subject,
+        spkiDer,
+        derTag(0xa0, [extReqAttr])
+    ]);
+    const sha256WithRsa = derTag(0x30, [derOid('1.2.840.113549.1.1.11'), derTag(0x05, Buffer.alloc(0))]);
+    const sig = crypto.sign('sha256', cri, privKeyObj);
+    const csrDer = derTag(0x30, [cri, sha256WithRsa, derTag(0x03, Buffer.concat([Buffer.from([0x00]), sig]))]);
+    return { csrB64Url: base64url(csrDer), keyPem };
 }
 
 function splitCandidateZones(fqdn) {
