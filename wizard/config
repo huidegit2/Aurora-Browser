@@ -30,7 +30,7 @@
         "label": "HTTPS 桌面入口端口",
         "initValue": "18921",
         "placeholder": "默认 18921",
-        "helpText": "用于飞牛桌面入口与 Scramjet 满血内核，需与 HTTP 端口不同（范围 1024–65535）",
+        "helpText": "用于飞牛桌面入口与 Scramjet内核，需与 HTTP 端口不同（范围 1024–65535）",
         "rules": [
           {
             "required": true,

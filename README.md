@@ -26,19 +26,19 @@
     <td align="center" width="50%">
       <img src="assets/screenshots/home-light.png" alt="极光浏览器 浅色主题新标签页" />
       <br />
-      <sub><b>浅色主题新标签页</b> · 极光渐变起始页、农历时钟与快捷书签</sub>
+      <sub><b>浅色主题新标签页</b> · Microsoft Edge (Fluent 2) 风格起始页、农历时钟与居中快捷瓷贴</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/home-dark.png" alt="极光浏览器 深色主题新标签页" />
+      <img src="assets/screenshots/home-dark.png" alt="极光浏览器 深色主题与收藏夹侧边栏" />
       <br />
-      <sub><b>深色主题新标签页</b> · 支持跟随系统或一键切换深浅色</sub>
+      <sub><b>深色主题与收藏夹侧边栏</b> · 支持实时搜索、分组归类、书签编辑与必应每日一图壁纸</sub>
     </td>
   </tr>
   <tr>
     <td align="center" colspan="2">
-      <img src="assets/screenshots/browsing-scramjet.png" alt="Scramjet 满血内核浏览体验" />
+      <img src="assets/screenshots/browsing-scramjet.png" alt="Microsoft Edge 双栏设置与 ACME 证书中心" />
       <br />
-      <sub><b>Scramjet 满血内核浏览</b> · 多标签管理、后台休眠、地址栏状态锁与完整现代网页渲染</sub>
+      <sub><b>双栏设置与 ACME 证书中心</b> · 内置 Let's Encrypt DNS-01 自动申请续期、飞牛系统证书探测与 Scramjet内核热切换</sub>
     </td>
   </tr>
 </table>
@@ -49,12 +49,12 @@
 
 | 维度 | 特性说明 |
 | --- | --- |
-| **双内核代理** | 默认启用 **Scramjet**（Service Worker + Wisp）提供高兼容性代理，并内置**轻量基础代理**作为回退与内网访问方案；全链路加固新窗口拦截，避免弹窗逃逸至宿主浏览器 |
+| **双内核代理** | 默认启用 **Scramjet内核**（Service Worker + Wisp）提供高兼容性代理，并内置**轻量基础代理**作为回退与内网访问方案；全链路加固新窗口拦截，避免弹窗逃逸至宿主浏览器 |
 | **原生轻量部署** | 内置独立 Node.js 运行时（约 49 MB），零 Docker 依赖，单包支持 **ARM64** 与 **x86_64** 架构；支持飞牛原生安装/配置向导自定义 HTTP / HTTPS 端口 |
-| **现代浏览体验** | 多标签页、标签休眠与**会话持久化恢复**、书签 **HTML / JSON 导入导出**、历史记录、页内查找、浅色 / 深色主题与**自定义启动页壁纸**（纯色 / 图片 + 模糊） |
+| **Edge 风格现代体验** | 基于 **Microsoft Edge (Fluent 2)** 风格重构一体化顶栏、收藏夹/历史侧边栏、双栏设置中心与简洁起始页；支持**固定标签页**、单标签切换内核、后台休眠与**会话持久化恢复**、书签在线编辑与 **HTML / JSON 导入导出**、一键复制链接与**手机扫码接力二维码**、浅色 / 深色主题与**必应每日一图 / 纯色 / 图片壁纸** |
 | **搜索与标识** | 内置 4 大搜索引擎 + **一键添加热门引擎** + 粘贴搜索页网址自动识别添加，内置 `g / b / gh / bili / zh / yt / wiki` **快捷搜索词**；支持桌面 / 移动 **User-Agent 切换** |
 | **强制访问鉴权** | 首次使用强制设置 ≥ 6 位访问密码，`scrypt` 随机盐哈希存储，支持防爆破限流、修改密码自动轮换会话与退出登录 |
-| **HTTPS 与自检** | 内置 HTTPS（默认 `18921`）、自定义证书与本地根 CA 下载，提供一键「连接自检」与 4 分页清爽设置界面 |
+| **完整 HTTPS 证书中心** | 内置 **ACME (DNS-01)** 自动申请与 30 天自动续期（支持 Cloudflare / 阿里云 DNS / 腾讯云 DNSPod）、**飞牛系统证书自动探测**、**网页热导入自定义证书**、SNI 多源热切换与本机根 CA，免装 CA 即可在局域网与 Android 飞牛 App 运行 Scramjet内核 |
 
 > **边界说明**：网页仍由访问设备的浏览器渲染，部分站点的登录、视频、验证码、弹窗和存储能力可能受代理及客户端安全策略影响，不承诺与完整桌面浏览器完全等同的站点兼容性。
 
@@ -96,7 +96,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 | 模式 | 主要用途 | 使用条件与边界 |
 | --- | --- | --- |
-| **Scramjet 满血内核** | 访问需要完整脚本与现代特性的网站 | 依赖客户端浏览器支持 Service Worker 并处于受信任的 HTTPS 安全上下文；NAS 负责转发网络请求 |
+| **Scramjet内核** | 访问需要完整脚本与现代特性的网站 | 依赖客户端浏览器支持 Service Worker 并处于受信任的 HTTPS 安全上下文；NAS 负责转发网络请求 |
 | **轻量基础代理** | 管理员显式启用后访问局域网设备、简单网页及回退访问 | 内网目标默认关闭；能力较有限，安全沙箱会限制部分登录、存储、弹窗及父页面操作 |
 
 - 局域网 IP 的普通 HTTP 页面仅用于确认应用可达，不能据此判断 Scramjet 已激活。
@@ -120,7 +120,11 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 ## 首次连接与证书
 
-推荐优先使用**有效域名证书 + 反向代理（启用 WebSocket）或自定义证书**，免去每台设备单独导入根证书的步骤。
+推荐优先在「设置 → 安全与证书」中配置**正规域名证书**（支持 **SNI 热切换，无需重启**），局域网全平台设备与 **Android 飞牛 App** 均可免装 CA 直接启用 **Scramjet内核**：
+
+- **内置 ACME (DNS-01) 自动证书（推荐）**：无需公网 IP、无需开放 80/443 端口。在 DNS 服务商将域名 A 记录指向当前 NAS 内网 IP（如 `192.168.1.10`），填入 **Cloudflare / 阿里云 DNS / 腾讯云 DNSPod** 密钥即可一键签发 Let's Encrypt 免费证书，并在到期前 30 天自动续期。
+- **飞牛系统证书自动探测**：自动读取 `/usr/trim` 下飞牛 fnOS 已配置的有效域名证书，一键启用并周期性自动同步续期。
+- **网页热导入自定义证书 / 反向代理**：支持在设置页直接上传或粘贴 PEM 证书链与私钥即时生效，也支持独立域名 HTTPS 反向代理到 `http://127.0.0.1:18920`（需启用 WebSocket）。
 
 <details>
 <summary><b>展开查看：局域网 IP 使用内置本地根 CA 的分平台配置步骤</b></summary>
@@ -136,13 +140,13 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 完成后重新打开 `https://192.168.1.10:18921`，并查看「连接自检」。仅忽略浏览器证书警告无法保证 Service Worker 可用。
 
-> **关于飞牛手机 App 内网访问**：飞牛 App 内置 WebView 在局域网直连 IP 时受系统安全策略限制，不会信任用户手动安装的根证书，因此无法激活 Scramjet 满血内核（会自动回退轻量内核）。如需在手机上使用满血内核，建议改用**手机系统浏览器**（Chrome / Safari + 信任根证书），或通过 **FN Connect 域名** / **配置自有正式域名证书**打开。
+> **关于飞牛手机 App 内网访问**：飞牛 App 内置 WebView 在局域网直连 IP 时受系统安全策略限制，不会信任用户手动安装的根证书，因此直连 IP 会回退轻量内核。如需在飞牛 App 内直接使用 **Scramjet内核**，推荐在「设置 → 安全与证书」启用 **ACME 自动证书 / 飞牛系统证书 / 自定义域名证书**（将公网域名 A 记录解析到内网 IP 即可），或改用手机系统浏览器 + 信任根证书 / FN Connect 域名访问。
 
 > **两条 TLS 链路说明**：
 > - **访问设备 → Aurora**：入口证书决定能否正常打开应用及启用 Service Worker。
 > - **Aurora → 目标网站**：基础代理使用 Node 默认 TLS 校验；访问自签名 HTTPS 设备时请配置有效证书或显式信任对应 CA。
 
-完整排障见 [证书与反向代理指南](docs/TROUBLESHOOTING.md#使用已有域名证书)。
+完整排障见 [证书与反向代理指南](docs/TROUBLESHOOTING.md#入口证书不受信任)。
 
 </details>
 
@@ -158,7 +162,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 代码推送或合并到 `main` 后，[发布工作流](.github/workflows/release.yml) 会自动执行：
 
-1. 静态语法检查、Node 回归测试（104 项）与 Python 版本逻辑测试（11 项）。
+1. 静态语法检查、Node 回归测试（110 项）与 Python 版本逻辑测试（11 项）。
 2. 自动计算版本号并构建 **ARM64** 与 **x86_64** 双架构 `.fpk`。
 3. 发布 GitHub Release 并同步更新 FnDepot `fnpack.json` 索引与 SHA-256 校验值。
 
@@ -172,7 +176,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 | 目录 | 说明 |
 | --- | --- |
-| [app/server](app/server) | Node.js 服务端、鉴权与限流、轻量代理、TLS 与存储模块 |
+| [app/server](app/server) | Node.js 服务端、鉴权与限流、轻量代理、多源 TLS/SNI、ACME (DNS-01) 与存储模块 |
 | [app/www](app/www) | 浏览器前端界面、Scramjet Service Worker 与交互逻辑 |
 | [app/ui](app/ui) | fnOS 桌面入口配置与应用图标 |
 | [cmd](cmd) / [config](config) / [wizard](wizard) | fnOS 应用生命周期脚本、权限与资源声明、安装/配置向导 |

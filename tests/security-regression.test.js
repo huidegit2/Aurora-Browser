@@ -109,12 +109,13 @@ function loadApp(t, auth = '', options = {}) {
     if (options.prepare) options.prepare(fixture);
     const filename = path.resolve(__dirname, '../app/server/index.js');
     const nativeRequire = createRequire(filename);
-    const fakeServer = { on() { return this; }, listen() { return this; } };
+    const fakeServer = { on() { return this; }, listen() { return this; }, setSecureContext() {} };
     const sandbox = {
         require(name) {
             if (name === 'http') return { ...http, createServer: () => fakeServer };
+            if (name === 'https') return { ...require('https'), createServer: () => fakeServer };
             if (name === './storage') return { ...nativeRequire(name), ...options.storage };
-            if (name === './tls') return { createTlsManager: () => ({
+            if (name === './tls' && !options.realTls) return { VALID_TLS_MODES: new Set(['auto', 'custom', 'acme', 'fnos', 'ca']), createTlsManager: () => ({
                 httpsStatus: { enabled: false, port: 0, mode: 'ca' }, initTlsMaterials: () => null,
                 getCaCertDer: () => options.caDer || null,
                 buildCaMobileConfig: () => '<plist>fixture certificate profile</plist>'
@@ -1062,4 +1063,130 @@ test('bookmark import deduplicates, rejects unsafe URLs, and wallpaper/UA/sessio
     assert.equal(okJson.userAgentMode, 'custom');
     assert.equal(okJson.customUserAgent.includes('\r'), false);
     assert.equal(okJson.customUserAgent.includes('\n'), false);
+});
+
+test('TLS and ACME management APIs enforce auth/origin, validate PEMs, hot-reload custom certs, and mask ACME secrets', async t => {
+    const forge = require(require.resolve('node-forge', { paths: [path.resolve(__dirname, '../app/server')] }));
+    const app = loadApp(t, 'tls-secret-token', { realTls: true });
+    const srv = http.createServer(app.requestHandler);
+    const origin = await listen(srv);
+    t.after(() => close(srv));
+
+    const authHeaders = { origin, 'x-aurora-token': 'tls-secret-token', 'content-type': 'application/json' };
+
+    // 1) Unauthenticated and cross-origin calls are rejected
+    assert.equal((await request(`${origin}/api/tls/status`, { headers: { origin } })).status, 401);
+    assert.equal((await request(`${origin}/api/tls/status`, { headers: { origin: 'https://evil.example', 'x-aurora-token': 'tls-secret-token' } })).status, 403);
+
+    // 2) Authenticated status works
+    const statusRes = await request(`${origin}/api/tls/status`, { headers: authHeaders });
+    assert.equal(statusRes.status, 200);
+    const statusBody = JSON.parse(statusRes.body);
+    assert.equal(statusBody.ok, true);
+    assert.ok(statusBody.tls && statusBody.acme);
+
+    // 3) Invalid PEM is rejected with 400
+    const badCert = await request(`${origin}/api/tls/custom`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ certPem: 'bad', keyPem: 'bad' })
+    });
+    assert.equal(badCert.status, 400);
+
+    // 4) Valid PEM pair is accepted and then cleanly deleted
+    const keys = forge.pki.rsa.generateKeyPair(2048);
+    const cert = forge.pki.createCertificate();
+    cert.publicKey = keys.publicKey;
+    cert.serialNumber = '01';
+    cert.validity.notBefore = new Date(Date.now() - 3600 * 1000);
+    cert.validity.notAfter = new Date(Date.now() + 90 * 24 * 3600 * 1000);
+    cert.setSubject([{ name: 'commonName', value: 'lan.example.com' }]);
+    cert.setIssuer([{ name: 'commonName', value: 'lan.example.com' }]);
+    cert.setExtensions([{ name: 'subjectAltName', altNames: [{ type: 2, value: 'lan.example.com' }] }]);
+    cert.sign(keys.privateKey, forge.md.sha256.create());
+
+    const goodCert = await request(`${origin}/api/tls/custom`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+            certPem: forge.pki.certificateToPem(cert),
+            keyPem: forge.pki.privateKeyToPem(keys.privateKey)
+        })
+    });
+    assert.equal(goodCert.status, 200);
+    const goodJson = JSON.parse(goodCert.body);
+    assert.equal(goodJson.tls.mode, 'custom');
+    assert.deepEqual(goodJson.tls.activeCert.domains, ['lan.example.com']);
+
+    // 5) ACME config saves and never exposes plaintext secret
+    const saveAcme = await request(`${origin}/api/tls/acme/config`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+            domains: 'aurora.example.com',
+            email: 'ops@example.com',
+            provider: 'cloudflare',
+            credentials: { apiToken: 'super-secret-cf-token' }
+        })
+    });
+    assert.equal(saveAcme.status, 200);
+    assert.equal(saveAcme.body.includes('super-secret-cf-token'), false);
+    const acmeJson = JSON.parse(saveAcme.body);
+    assert.equal(acmeJson.acme.config.credentials.hasApiToken, true);
+    assert.deepEqual(acmeJson.acme.config.domains, ['aurora.example.com']);
+
+    // 6) Deleting custom cert restores fallback cleanly
+    const delCert = await request(`${origin}/api/tls/custom`, { method: 'DELETE', headers: authHeaders });
+    assert.equal(delCert.status, 200);
+    assert.equal(JSON.parse(delCert.body).tls.customCert, null);
+});
+
+test('bookmark edit API validates URLs/colors, preserves order, and settings accept bing wallpaper mode', async t => {
+    const app = loadApp(t, 'edit-pass');
+    const server = http.createServer(app.requestHandler);
+    const origin = await listen(server);
+    t.after(() => close(server));
+    const authHeaders = { origin, 'x-aurora-token': 'edit-pass', 'content-type': 'application/json' };
+
+    const created = await request(`${origin}/api/bookmarks`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ title: 'Router', url: 'http://192.168.1.1', category: '内网', color: '#165DFF' })
+    });
+    assert.equal(created.status, 201);
+    const bm = JSON.parse(created.body);
+
+    const badScheme = await request(`${origin}/api/bookmarks/${encodeURIComponent(bm.id)}`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ title: 'Bad', url: 'javascript:alert(1)' })
+    });
+    assert.equal(badScheme.status, 400);
+
+    const edited = await request(`${origin}/api/bookmarks/${encodeURIComponent(bm.id)}`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ title: '主路由 OpenWrt', url: 'http://192.168.1.1/cgi-bin/luci', category: '路由器', color: '#10A37F' })
+    });
+    assert.equal(edited.status, 200);
+    const editedJson = JSON.parse(edited.body);
+    assert.equal(editedJson.id, bm.id);
+    assert.equal(editedJson.title, '主路由 OpenWrt');
+    assert.equal(editedJson.category, '路由器');
+    assert.equal(editedJson.color, '#10A37F');
+
+    const missing = await request(`${origin}/api/bookmarks/non-existent-id`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ title: 'X', url: 'https://example.com' })
+    });
+    assert.equal(missing.status, 404);
+
+    const bingMode = await request(`${origin}/api/settings`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ wallpaperMode: 'bing' })
+    });
+    assert.equal(bingMode.status, 200);
+    assert.equal(JSON.parse(bingMode.body).wallpaperMode, 'bing');
 });

@@ -1590,6 +1590,11 @@ test('Safari Compact shell preserves viewport, design tokens and mobile 16px ant
   for (const id of ['menuSearchEngine', 'settingsThemeSelect', 'tabSleepMinutesSelect', 'bmCatInput']) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
+  assert.match(html, /id="tlsSubtabs"/);
+  assert.match(html, /id="acmeProviderSegmented"/);
+  assert.match(html, /id="saveCustomCertBtn"/);
+  assert.match(html, /id="acmeIssueBtn"/);
+  assert.match(html, /id="fnosRefreshCertBtn"/);
   assert.equal(/id="heroEngine-/.test(html), false, 'Expected custom Start Page search engine switcher instead of raw select');
   assert.equal(/transition:[^;]*flex-basis/.test(html), false, 'Avoid layout-thrashing flex-basis transition');
   assert.match(html, /\.url-input[\s\S]*font-size:\s*16px/);

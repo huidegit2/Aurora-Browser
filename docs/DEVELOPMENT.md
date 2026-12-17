@@ -62,8 +62,9 @@ python3 -m unittest discover -s tests -p 'test_release_version.py' -v
 
 | 范围 | 关注点 |
 | --- | --- |
-| [前端回归](../tests/frontend-regression.test.js) | 启动与导航、帧归属、原生下载链接和浏览器快捷键 |
-| [安全回归](../tests/security-regression.test.js) | API / WebSocket 来源检查、代理安全、设置写入失败与已移除接口 |
+| [前端回归](../tests/frontend-regression.test.js) | 启动与导航、帧归属、原生下载链接、证书面板与浏览器快捷键 |
+| [安全回归](../tests/security-regression.test.js) | API / WebSocket 来源检查、代理安全、TLS/ACME 鉴权与密钥脱敏、设置写入失败与已移除接口 |
+| [TLS 与 ACME 回归](../tests/tls-acme.test.js) | PEM 校验、RFC 6125 通配符匹配、飞牛系统证书探测、SNI 热重载与 ACME DNS-01 (Cloudflare / 阿里云 / 腾讯云) 签发链路 |
 | [版本回归](../tests/test_release_version.py) | 自动递增、标签排序、同提交重跑、输入校验和构建元数据同步 |
 
 Node 回归通过本机临时 HTTP 服务、实际函数和轻量 DOM 模拟进行验证，不会连接用户 NAS；它们不等同于真实手机或完整浏览器端到端测试。
@@ -88,8 +89,8 @@ bash ./build.sh x86
 产物：
 
 ```text
-dist/fn-browser-arm64.fpk
-dist/fn-browser-x86_64.fpk
+dist/com.aurora.app-arm64.fpk
+dist/com.aurora.app-x86_64.fpk
 ```
 
 构建脚本会准备目标架构 Node 运行时、安装服务端生产依赖、下载适用于构建主机的 fnpack，并在隔离目录中打包。首次构建需要网络。

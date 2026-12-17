@@ -9,7 +9,7 @@
   "apps": {
     "com.aurora.app": {
       "display_name": "极光浏览器",
-      "desc": "极光浏览器 Aurora · 飞牛 fnOS 原生网页代理浏览器，支持多标签、书签、历史和连接自检。\n\n【首次使用与证书】\nScramjet 完整代理需要受信任的 HTTPS，默认入口为 https://NAS地址:18921；请将 NAS地址替换为实际 IP。只跳过证书警告不能保证 Service Worker 可用。\n\n【局域网 IP 访问】\n在自己的可信局域网内，用系统浏览器从 http://NAS地址:18920/aurora-ca.crt 下载本机 CA；iPhone/iPad 用 Safari 下载 http://NAS地址:18920/aurora-ca.mobileconfig，无需先进入应用。\nWindows：安装到当前用户的「受信任的根证书颁发机构」。\nAndroid：设置中搜索「安装证书」，选择「CA 证书」。\niPhone/iPad：在「通用 → VPN 与设备管理」安装描述文件，再到「通用 → 关于本机 → 证书信任设置」开启完全信任。\n每台设备需分别信任本机 CA，完成后重新打开 HTTPS 入口并检查「连接自检」。飞牛 App 内仍打不开时，先用系统浏览器对照。\n\n【已有有效域名证书】\n用独立域名根路径反代到 http://127.0.0.1:18920，启用 WebSocket 并保留 Host 与 X-Forwarded-Proto；或在应用数据目录配置 tls/custom.crt.pem 和 tls/custom.key.pem，重启后用证书覆盖的域名访问。\n完整指南：https://github.com/huidegit2/Aurora-Browser/blob/main/docs/TROUBLESHOOTING.md",
+      "desc": "极光浏览器 Aurora · 飞牛 fnOS 原生网页代理浏览器（Microsoft Edge Fluent 2 风格界面），内置 Scramjet内核与轻量代理，支持多标签、休眠恢复、书签导入导出、自定义搜索引擎与连接自检。\n\n【免装 CA 推荐方案（支持局域网与 Android 飞牛 App 运行 Scramjet内核）】\n在「设置 → 安全与证书」支持三种正规域名证书热加载（SNI 自动匹配，无需重启）：\n1. 内置 ACME (DNS-01) 自动申请与续期：无需公网 IP 与 80/443 端口，将域名 A 记录指向 NAS 内网 IP，填入 Cloudflare / 阿里云 DNS / 腾讯云 DNSPod 密钥即可免费签发 Let's Encrypt 证书并到期前 30 天自动续期。\n2. 飞牛系统证书自动探测：一键读取并同步飞牛 fnOS 已配置的有效域名证书。\n3. 网页热导入自定义证书：支持上传或粘贴 PEM 证书链与私钥即时生效；也可使用独立域名反代到 http://127.0.0.1:18920（启用 WebSocket）。\n\n【局域网 IP 本机根 CA 方式】\n若暂不使用域名，默认 HTTPS 入口为 https://NAS地址:18921。在可信局域网内用系统浏览器下载 http://NAS地址:18920/aurora-ca.crt（iPhone/iPad 用 Safari 下载 http://NAS地址:18920/aurora-ca.mobileconfig）并设为信任：\nWindows：导入当前用户的「受信任的根证书颁发机构」。\nAndroid：设置中搜索「安装证书」，选择「CA 证书」（注：飞牛 App 内置页面默认不信任用户自装 CA，建议使用系统浏览器或上方域名证书方案）。\niPhone/iPad：在「通用 → VPN 与设备管理」安装描述文件，再到「通用 → 关于本机 → 证书信任设置」开启完全信任。\n\n完整指南：https://github.com/huidegit2/Aurora-Browser/blob/main/docs/TROUBLESHOOTING.md",
       "platform": [
         "arm",
         "x86"
@@ -145,7 +145,7 @@
           }
         },
         "1.0.22": {
-          "changelog": "### 修复\n\n- **彻底修复轻量代理红 🚫 拦截**：在 `/lite-proxy/*` 响应头中补齐 `Cross-Origin-Embedder-Policy: credentialless`，解决 Edge/Chrome 下内嵌 `iframe` 被 `ERR_BLOCKED_BY_RESPONSE` 拦截的问题。\n- **支持 `192.168.1.1` 等内网设备走 Scramjet 满血内核**：为 Wisp 开启 `allow_private_ips`，`http://` 内网设备（如路由器/爱快/OpenWrt）可直接使用 Scramjet 完整渲染与登录；`https://` 自签内网设备（如 PVE）保留走轻量直连跳过证书校验。",
+          "changelog": "### 修复\n\n- **彻底修复轻量代理红 🚫 拦截**：在 `/lite-proxy/*` 响应头中补齐 `Cross-Origin-Embedder-Policy: credentialless`，解决 Edge/Chrome 下内嵌 `iframe` 被 `ERR_BLOCKED_BY_RESPONSE` 拦截的问题。\n- **支持 `192.168.1.1` 等内网设备走 Scramjet内核**：为 Wisp 开启 `allow_private_ips`，`http://` 内网设备（如路由器/爱快/OpenWrt）可直接使用 Scramjet 完整渲染与登录；`https://` 自签内网设备（如 PVE）保留走轻量直连跳过证书校验。",
           "updated_at": "2026-11-25T09:37:19+00:00",
           "packages": {
             "arm": {
@@ -273,7 +273,7 @@
           }
         },
         "1.0.30": {
-          "changelog": "### 维护与规范\n\n- 完整继承 v1.0.29 全部功能（Scramjet 满血内核、允许访问内网开关、标签页休眠、连接自检与脱敏诊断）。\n- 升级 GitHub Actions 构建依赖并补全标准 AGPL-3.0 开源协议。",
+          "changelog": "### 维护与规范\n\n- 完整继承 v1.0.29 全部功能（Scramjet内核、允许访问内网开关、标签页休眠、连接自检与脱敏诊断）。\n- 升级 GitHub Actions 构建依赖并补全标准 AGPL-3.0 开源协议。",
           "updated_at": "2026-12-01T00:53:58+00:00",
           "packages": {
             "arm": {

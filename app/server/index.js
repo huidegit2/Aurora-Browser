@@ -6,7 +6,8 @@ const path = require('path');
 const { URL } = require('url');
 
 const { readJson, writeJson } = require('./storage');
-const { createTlsManager } = require('./tls');
+const { VALID_TLS_MODES, createTlsManager } = require('./tls');
+const { createAcmeManager } = require('./acme');
 const { createLiteProxy } = require('./lite-proxy');
 const { createTransportFetchHandler } = require('./transport-fetch');
 const { configureWispPrivateNetwork, resolveTargetAddresses } = require('./network-policy');
@@ -210,8 +211,107 @@ const USER_AGENT_PRESETS = {
     'mobile-android': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
 };
 const VALID_UA_MODES = new Set(['auto', 'custom', ...Object.keys(USER_AGENT_PRESETS)]);
-const VALID_WALLPAPER_MODES = new Set(['default', 'color', 'image']);
+const VALID_WALLPAPER_MODES = new Set(['default', 'bing', 'color', 'image']);
 const MAX_WALLPAPER_IMAGE_LEN = 2 * 1024 * 1024;
+const BING_WALLPAPER_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_BING_IMAGE_BYTES = 4 * 1024 * 1024;
+let bingWallpaperCache = { fetchedAt: 0, meta: null, imageBuf: null, imageType: 'image/jpeg' };
+
+function httpsGetBuffer(urlStr, maxBytes, timeoutMs = 7000) {
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const done = (err, val) => {
+            if (settled) return;
+            settled = true;
+            if (err) reject(err);
+            else resolve(val);
+        };
+        const req = https.get(urlStr, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'Accept-Language': 'zh-CN,zh;q=0.9'
+            },
+            timeout: timeoutMs
+        }, (res) => {
+            if (res.statusCode !== 200) {
+                res.resume();
+                return done(new Error(`HTTP ${res.statusCode}`));
+            }
+            const chunks = [];
+            let total = 0;
+            res.on('data', (chunk) => {
+                total += chunk.length;
+                if (total > maxBytes) {
+                    req.destroy();
+                    return done(new Error('Response too large'));
+                }
+                chunks.push(chunk);
+            });
+            res.on('end', () => done(null, {
+                body: Buffer.concat(chunks),
+                contentType: String(res.headers['content-type'] || 'application/octet-stream')
+            }));
+            res.on('error', (err) => done(err));
+        });
+        req.on('timeout', () => {
+            req.destroy();
+            done(new Error('Request timed out'));
+        });
+        req.on('error', (err) => done(err));
+    });
+}
+
+async function getBingDailyWallpaper(needImage = false) {
+    const now = Date.now();
+    const fresh = bingWallpaperCache.meta && (now - bingWallpaperCache.fetchedAt) < BING_WALLPAPER_TTL_MS;
+    if (!fresh) {
+        const endpoints = [
+            'https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN',
+            'https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN'
+        ];
+        let meta = null;
+        let lastErr = null;
+        for (const ep of endpoints) {
+            try {
+                const { body } = await httpsGetBuffer(ep, 256 * 1024, 6000);
+                const json = JSON.parse(body.toString('utf8'));
+                const img = Array.isArray(json?.images) ? json.images[0] : null;
+                if (!img || typeof img.url !== 'string') throw new Error('Invalid Bing payload');
+                const origin = ep.startsWith('https://cn.bing.com') ? 'https://cn.bing.com' : 'https://www.bing.com';
+                const fullUrl = new URL(img.url, origin);
+                if (fullUrl.protocol !== 'https:' || !/(^|\.)bing\.com$/i.test(fullUrl.hostname)) {
+                    throw new Error('Unexpected Bing image host');
+                }
+                meta = {
+                    url: fullUrl.toString(),
+                    title: String(img.title || '').slice(0, 80),
+                    copyright: String(img.copyright || '').slice(0, 140),
+                    startdate: String(img.startdate || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '')
+                };
+                break;
+            } catch (err) {
+                lastErr = err;
+            }
+        }
+        if (!meta) throw lastErr || new Error('Bing wallpaper fetch failed');
+        const sameImage = bingWallpaperCache.meta && bingWallpaperCache.meta.url === meta.url;
+        bingWallpaperCache = {
+            fetchedAt: now,
+            meta,
+            imageBuf: sameImage ? bingWallpaperCache.imageBuf : null,
+            imageType: sameImage ? bingWallpaperCache.imageType : 'image/jpeg'
+        };
+    }
+    if (needImage && !bingWallpaperCache.imageBuf) {
+        const { body, contentType } = await httpsGetBuffer(bingWallpaperCache.meta.url, MAX_BING_IMAGE_BYTES, 9000);
+        if (!/^image\/(jpeg|jpg|png|webp)/i.test(contentType)) {
+            throw new Error('Unexpected Bing image content-type');
+        }
+        bingWallpaperCache.imageBuf = body;
+        bingWallpaperCache.imageType = contentType.split(';')[0].trim();
+    }
+    return bingWallpaperCache;
+}
 let activeUserAgent = '';
 
 function resolveEffectiveUserAgent(settings) {
@@ -316,6 +416,11 @@ const tlsManager = createTlsManager({
     defaultSettings: DEFAULT_SETTINGS,
     httpsPort: HTTPS_PORT,
     readJson
+});
+
+const acmeManager = createAcmeManager({
+    dataDir: DATA_DIR,
+    tlsManager
 });
 
 const handleLiteProxy = createLiteProxy({
@@ -551,18 +656,155 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
 
     if (pathname === '/api/status' && req.method === 'GET') {
-        const hs = tlsManager.httpsStatus;
+        const tlsInfo = typeof tlsManager.getStatus === 'function'
+            ? tlsManager.getStatus()
+            : { ...(tlsManager.httpsStatus || { enabled: false, port: HTTPS_PORT, mode: 'ca' }), activeCert: null };
         return sendJson(res, 200, {
             ok: true,
             engine: engineMode,
             httpPort: PORT,
             privateNetworkProxy: allowPrivateNetworkProxy,
             privateNetworkProxyLocked: ENV_PRIVATE_NETWORK_PROXY_LOCKED,
-            https: { enabled: hs.enabled, port: hs.port, mode: hs.mode },
+            https: {
+                enabled: Boolean(tlsInfo.enabled),
+                port: tlsInfo.port || HTTPS_PORT,
+                mode: tlsInfo.mode || 'ca',
+                domains: tlsInfo.activeCert ? tlsInfo.activeCert.domains : [],
+                daysRemaining: tlsInfo.activeCert ? tlsInfo.activeCert.daysRemaining : null
+            },
             version: APP_VERSION,
             uptime: Math.floor(process.uptime()),
             memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024)
         });
+    }
+
+    if (pathname === '/api/tls/status' && req.method === 'GET') {
+        return sendJson(res, 200, {
+            ok: true,
+            tls: tlsManager.getStatus(),
+            acme: acmeManager.getState()
+        });
+    }
+
+    if (pathname === '/api/tls/mode' && req.method === 'POST') {
+        let data;
+        try {
+            data = await parseBody(req);
+        } catch {
+            return sendJson(res, 400, { error: '请求体 JSON 格式无效' });
+        }
+        const mode = String(data?.mode || '').trim().toLowerCase();
+        if (!VALID_TLS_MODES.has(mode)) {
+            return sendJson(res, 400, { error: '不支持的证书模式' });
+        }
+        const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
+        writeJson(SETTINGS_FILE, { ...current, tlsMode: mode });
+        const tls = tlsManager.reload(mode);
+        return sendJson(res, 200, { ok: true, tls, acme: acmeManager.getState() });
+    }
+
+    if (pathname === '/api/tls/custom') {
+        if (req.method === 'POST') {
+            let data;
+            try {
+                data = await parseBody(req, 512 * 1024);
+            } catch {
+                return sendJson(res, 400, { error: '请求体过大或 JSON 格式无效' });
+            }
+            try {
+                const tls = tlsManager.saveCustomCert({
+                    certPem: data?.certPem,
+                    keyPem: data?.keyPem
+                });
+                const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
+                writeJson(SETTINGS_FILE, { ...current, tlsMode: 'custom' });
+                return sendJson(res, 200, { ok: true, tls, acme: acmeManager.getState() });
+            } catch (err) {
+                return sendJson(res, 400, { error: err.message || '自定义证书校验失败' });
+            }
+        }
+        if (req.method === 'DELETE') {
+            const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
+            if (current.tlsMode === 'custom') {
+                writeJson(SETTINGS_FILE, { ...current, tlsMode: 'auto' });
+            }
+            const tls = tlsManager.clearCustomCert();
+            return sendJson(res, 200, { ok: true, tls, acme: acmeManager.getState() });
+        }
+    }
+
+    if (pathname === '/api/tls/fnos/refresh' && req.method === 'POST') {
+        tlsManager.probeFnosCerts();
+        const tls = tlsManager.reload();
+        return sendJson(res, 200, { ok: true, tls, acme: acmeManager.getState() });
+    }
+
+    if (pathname === '/api/tls/acme/config' && req.method === 'PUT') {
+        let data;
+        try {
+            data = await parseBody(req);
+        } catch {
+            return sendJson(res, 400, { error: '请求体 JSON 格式无效' });
+        }
+        try {
+            acmeManager.saveConfig(data);
+            return sendJson(res, 200, {
+                ok: true,
+                tls: tlsManager.getStatus(),
+                acme: acmeManager.getState()
+            });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message || 'ACME 配置无效' });
+        }
+    }
+
+    if (pathname === '/api/tls/acme/issue' && req.method === 'POST') {
+        let data = {};
+        try {
+            data = await parseBody(req);
+        } catch {
+            return sendJson(res, 400, { error: '请求体 JSON 格式无效' });
+        }
+        try {
+            if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+                acmeManager.saveConfig(data);
+            }
+            const currentState = acmeManager.getState();
+            if (currentState.job.status === 'running') {
+                return sendJson(res, 409, { error: '已有证书申请任务正在进行中', acme: currentState });
+            }
+            // Validate synchronously before starting async issuance so obvious input errors fail fast.
+            const cfg = acmeManager.readConfig();
+            if (!cfg.domains.length) {
+                return sendJson(res, 400, { error: '请先填写要申请证书的域名' });
+            }
+            acmeManager.issueCertificate().then(() => {
+                try {
+                    const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
+                    writeJson(SETTINGS_FILE, { ...current, tlsMode: 'acme' });
+                } catch {}
+            }).catch((err) => {
+                console.log(`[fn-browser] ACME 证书申请失败: ${err.message}`);
+            });
+            return sendJson(res, 202, {
+                ok: true,
+                tls: tlsManager.getStatus(),
+                acme: acmeManager.getState()
+            });
+        } catch (err) {
+            return sendJson(res, err.code === 'ACME_BUSY' ? 409 : 400, {
+                error: err.message || 'ACME 启动失败'
+            });
+        }
+    }
+
+    if (pathname === '/api/tls/acme/cert' && req.method === 'DELETE') {
+        const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
+        if (current.tlsMode === 'acme') {
+            writeJson(SETTINGS_FILE, { ...current, tlsMode: 'auto' });
+        }
+        const tls = tlsManager.clearAcmeCert();
+        return sendJson(res, 200, { ok: true, tls, acme: acmeManager.getState() });
     }
 
     if (pathname === '/api/transport-fetch') {
@@ -642,6 +884,67 @@ async function handleApi(req, res, pathname, parsedUrl) {
         }
         writeJson(BOOKMARKS_FILE, existing);
         return sendJson(res, 200, { ok: true, imported, skipped, total: existing.length, bookmarks: existing });
+    }
+
+    if (pathname === '/api/wallpaper/bing' && req.method === 'GET') {
+        try {
+            const cached = await getBingDailyWallpaper(false);
+            const tag = encodeURIComponent(cached.meta.startdate || 'today');
+            return sendJson(res, 200, {
+                ok: true,
+                title: cached.meta.title,
+                copyright: cached.meta.copyright,
+                startdate: cached.meta.startdate,
+                imageUrl: `/api/wallpaper/bing/image?d=${tag}`
+            });
+        } catch (err) {
+            return sendJson(res, 502, { error: `获取必应每日壁纸失败：${err.message}` });
+        }
+    }
+
+    if (pathname === '/api/wallpaper/bing/image' && req.method === 'GET') {
+        try {
+            const cached = await getBingDailyWallpaper(true);
+            res.writeHead(200, {
+                'Content-Type': cached.imageType || 'image/jpeg',
+                'Cache-Control': 'private, max-age=21600',
+                'Cross-Origin-Resource-Policy': 'same-origin'
+            });
+            return res.end(cached.imageBuf);
+        } catch (err) {
+            return sendJson(res, 502, { error: `加载必应壁纸图片失败：${err.message}` });
+        }
+    }
+
+    if (pathname.startsWith('/api/bookmarks/') && req.method === 'PUT') {
+        const id = decodeURIComponent(pathname.slice('/api/bookmarks/'.length));
+        const data = await parseBody(req);
+        const list = readJson(BOOKMARKS_FILE, DEFAULT_BOOKMARKS);
+        const idx = list.findIndex((b) => b.id === id);
+        if (idx === -1) return sendJson(res, 404, { error: 'Bookmark not found' });
+        const rawUrl = String(data.url || '').trim();
+        let parsed;
+        try {
+            parsed = new URL(rawUrl);
+        } catch {
+            return sendJson(res, 400, { error: 'URL 格式无效' });
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return sendJson(res, 400, { error: '仅支持 http:// 或 https:// 网址' });
+        }
+        const existing = list[idx];
+        const updated = {
+            ...existing,
+            title: String(data.title || existing.title || '未命名网页').trim().slice(0, 40) || '未命名网页',
+            url: parsed.toString(),
+            category: String(data.category || existing.category || '常用网站').trim().slice(0, 20) || '常用网站',
+            color: typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)
+                ? data.color
+                : (typeof existing.color === 'string' && /^#[0-9a-f]{6}$/i.test(existing.color) ? existing.color : '#165DFF')
+        };
+        list[idx] = updated;
+        writeJson(BOOKMARKS_FILE, list);
+        return sendJson(res, 200, updated);
     }
 
     if (pathname.startsWith('/api/bookmarks/') && req.method === 'DELETE') {
@@ -954,9 +1257,16 @@ try {
     const tlsMaterials = tlsManager.initTlsMaterials();
     if (tlsMaterials) {
         const httpsServer = https.createServer(
-            { key: tlsMaterials.keyPem, cert: tlsMaterials.certPem },
+            {
+                key: tlsMaterials.keyPem,
+                cert: tlsMaterials.certPem,
+                SNICallback: tlsMaterials.SNICallback
+            },
             requestHandler
         );
+        if (typeof tlsManager.attachHttpsServer === 'function') tlsManager.attachHttpsServer(httpsServer);
+        if (typeof tlsManager.startAutoRefresh === 'function') tlsManager.startAutoRefresh();
+        acmeManager.startAutoRenewScheduler();
         httpsServer.on('upgrade', upgradeHandler);
         httpsServer.on('error', (err) => {
             tlsManager.httpsStatus.enabled = false;
@@ -964,9 +1274,14 @@ try {
         });
         httpsServer.listen(HTTPS_PORT, HOST, () => {
             tlsManager.httpsStatus.enabled = true;
-            const certHint = tlsManager.httpsStatus.mode === 'custom'
-                ? '使用自定义外部证书'
-                : '根证书下载: /aurora-ca.crt';
+            const modeLabels = {
+                acme: 'ACME 自动证书',
+                custom: '自定义外部证书',
+                fnos: '飞牛系统证书',
+                env: '环境变量指定证书',
+                ca: '根证书下载: /aurora-ca.crt'
+            };
+            const certHint = modeLabels[tlsManager.httpsStatus.mode] || modeLabels.ca;
             console.log(`[fn-browser] HTTPS 入口已启动: https://${HOST}:${HTTPS_PORT}（${certHint}）`);
         });
     }
