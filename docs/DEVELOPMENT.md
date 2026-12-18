@@ -1,6 +1,6 @@
 # 开发、测试与发布
 
-[返回首页](../README.md) · [更新日志](../CHANGELOG.md) · [实施与验证记录](../IMPLEMENTATION-NOTES.md)
+[返回首页](../README.md) · [更新日志](../CHANGELOG.md) · [连接与排障](TROUBLESHOOTING.md)
 
 本指南对应当前原生 fnOS 应用结构。应用使用 Node.js 服务和浏览器端代理，不需要为开发或打包引入 Docker。
 
@@ -155,8 +155,9 @@ Artifacts 是有保留期的构建产物，不应代替正式版本下载地址�
 - Release 成功但应用源更新失败时，应修复原因后重跑原任务，并核对索引中的 URL、SHA-256 和大小。
 - 不要通过关闭测试、忽略证书验证或强制移动已发布标签来掩盖失败。
 
-## 文档与发布说明
+## 文档与发版验收
 
-功能或行为发生变化时，应同步更新[首页](../README.md)、[更新日志](../CHANGELOG.md)与相关指南。排障步骤放在[连接与排障](TROUBLESHOOTING.md)，实现边界与验证结论放在[实施记录](../IMPLEMENTATION-NOTES.md)。
+- 功能或行为发生变化时，应同步更新[首页](../README.md)、[更新日志](../CHANGELOG.md)与[连接与排障](TROUBLESHOOTING.md)。
+- 桌面自动化回归不能替代真实终端验证；发版前建议在 **fnOS 应用入口**、**iOS Safari / 飞牛 App** 与 **Android 浏览器** 实机核对入口证书信任、连接自检（安全上下文 / Service Worker / Wisp）、网页下载至飞牛目录及手机端底部工具栏交互。
 
 已发布版本的仓库文档发生勘误后，可同步修订 Release 说明；这不会改变已上传的安装包。文档改动不能作为新功能已通过真机测试的证明。

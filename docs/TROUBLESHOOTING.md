@@ -1,6 +1,6 @@
 # 连接、证书与常见问题
 
-[返回首页](../README.md) · [开发与发布](DEVELOPMENT.md) · [验证范围](../IMPLEMENTATION-NOTES.md)
+[返回首页](../README.md) · [更新日志](../CHANGELOG.md) · [开发与发布](DEVELOPMENT.md)
 
 本指南区分应用入口、界面初始化与目标网站访问的问题。下文的 `192.168.1.10` 是示例 NAS IP，请替换为实际地址；更改过端口时，也要替换对应端口。
 
