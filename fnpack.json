@@ -463,6 +463,22 @@
               "size": 41803350
             }
           }
+        },
+        "1.0.42": {
+          "changelog": "### 飞牛原生 NAS 下载管理（适配 fnOS 文件系统）\n\n- **声明飞牛原生共享目录与授权目录**：在 `config/resource` 声明 `data-share`（`aurora/downloads`），`cmd/main` 与 `cmd/install_callback` 严格隔离私密应用配置目录（`$VAR_DIR/data`）与用户可见的飞牛共享下载目录（`TRIM_DATA_SHARE_PATHS`）及应用授权目录（`TRIM_DATA_ACCESSIBLE_PATHS`），支持在设置中一键切换任意飞牛已授权共享文件夹。\n- **Microsoft Edge 风格独立下载浮窗**：顶栏新增下载图标与实时进度角标，支持弹出独立下载浮窗（含文件类型图标、实时速率/进度条、暂停/取消/重试、一键下载回本地设备、搜索筛选与移除/清理记录）；同步支持右上角主菜单「下载（Ctrl+J）」联动打开，且 `···` 菜单采用独立视口浮层定位，彻底消除短列表裁剪重叠。\n- **全链路自动接管网页下载**：Scramjet Service Worker（`app/www/sw.js`）与轻量代理（`app/server/lite-proxy.js`）自动识别 `Content-Disposition: attachment` 与二进制安装包/压缩包响应；针对 GitHub Releases / CDN 大文件自动解码 Scramjet 双段路径前缀并交由 NAS 服务端直连下载，针对需登录态的小附件自动通过 `/api/downloads/ingest` 流式入库，并支持 SSE（`/api/downloads/events`）实时推送状态。\n\n### 自定义首页与必应每日壁纸升级\n\n- **自定义首页与起始页模块定制**：在「设置 → 外观与习惯 → 主页与起始页」新增模式切换，既可在「极光起始页」按需开关「时间与日期」「居中搜索框」「快捷方式」，也可切换为「自定义网址」（支持一键填入当前页并校验合法 `http(s)` 协议），新建标签页、点击主页按钮或 `Ctrl+T` 均自动打开目标首页。\n- **必应每日壁纸 8 天自由切换与 Fluent 2 角标**：`/api/wallpaper/bing` 升级支持 `idx=0..7` 8 天壁纸缓存与切换；右下角壁纸角标重构为 Microsoft Edge Fluent 2 磨砂卡片样式（风景图标 + 简洁标题 + 竖分割线 + 前/后切换箭头，完整摄影信息与天数收纳至悬停提示）。\n\n### 移动端、飞牛 App 与交互打磨\n\n- **修复 iOS 飞牛 App / FN Connect 解锁与 Wisp `403`**：完善 `app/server/request-security.js` 对反向代理多值 `X-Forwarded-Proto` 与受信任 HTTPS `Origin` 的兼容，修正会话 Cookie `Secure` 判定，修复手机飞牛 App 输入密码报 `HTTP 403` 及 `/wisp/` 被拒问题。\n- **手机端 2 行 Edge 底部操作栏与防误触**：重构触屏窄屏底部栏为全宽地址栏 + 6 键对称导航行，并在纯触屏设备隐藏快捷图标悬浮编辑/删除按钮防止误触。\n- **细节与视觉优化**：网页加载进度改为标签页图标位 Edge 风格 SVG 旋转加载动画；修复浅色主题密码弹窗聚焦出现双层蓝框的问题。",
+          "updated_at": "2026-12-18T01:04:02+00:00",
+          "packages": {
+            "arm": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.42/com.aurora.app-arm64.fpk",
+              "sha256": "b5194c45c1586d8f84d1bd83c6c94987021afef88235b2b7fa4676eb30fa2e2b",
+              "size": 41793389
+            },
+            "x86": {
+              "download_url": "https://github.com/huidegit2/Aurora-Browser/releases/download/v1.0.42/com.aurora.app-x86_64.fpk",
+              "sha256": "32276ee86011ac443cc1264b0d4a5304c3e479a0cdc316b4ea354e8c0c1ea27e",
+              "size": 41836389
+            }
+          }
         }
       }
     }
