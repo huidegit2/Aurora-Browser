@@ -16,9 +16,10 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/app}"
 VAR_DIR="${TRIM_PKGVAR:-/tmp/fn-browser}"
 
-# TRIM_DATA_SHARE_PATHS is a colon-separated list; use the first entry.
+# Keep app configuration, bookmarks, history, auth hashes and TLS keys strictly
+# inside private $TRIM_PKGVAR/data; never mix them into user-visible shares.
+DATA_DIR="$VAR_DIR/data"
 DATA_SHARE_FIRST="${TRIM_DATA_SHARE_PATHS%%:*}"
-DATA_DIR="${DATA_SHARE_FIRST:-$VAR_DIR/data}"
 
 PID_FILE="$VAR_DIR/fn-browser.pid"
 LOG_FILE="$VAR_DIR/fn-browser.log"
@@ -31,6 +32,9 @@ HTTPS_PORT="${AURORA_HTTPS_PORT:-${HTTPS_PORT:-18921}}"
 
 mkdir -p "$VAR_DIR" 2>/dev/null || true
 mkdir -p "$DATA_DIR" 2>/dev/null || true
+if [ -n "$DATA_SHARE_FIRST" ]; then
+    mkdir -p "$DATA_SHARE_FIRST" 2>/dev/null || true
+fi
 
 fail_with_reason() {
     local msg="$1"
@@ -78,6 +82,7 @@ start_app() {
     HTTPS_PORT="$HTTPS_PORT" \
     DATA_DIR="$DATA_DIR" \
     TRIM_DATA_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}" \
+    TRIM_DATA_ACCESSIBLE_PATHS="${TRIM_DATA_ACCESSIBLE_PATHS:-}" \
     CACHE_DIR="$VAR_DIR/sessions" \
     WWW_DIR="$APP_DIR/www" \
     AUTH_TOKEN="${AUTH_TOKEN:-}" \

@@ -51,7 +51,8 @@
 | --- | --- |
 | **双内核代理** | 默认启用 **Scramjet内核**（Service Worker + Wisp）提供高兼容性代理，并内置**轻量基础代理**作为回退与内网访问方案；全链路加固新窗口拦截，避免弹窗逃逸至宿主浏览器 |
 | **原生轻量部署** | 内置独立 Node.js 运行时（约 49 MB），零 Docker 依赖，单包支持 **ARM64** 与 **x86_64** 架构；支持飞牛原生安装/配置向导自定义 HTTP / HTTPS 端口 |
-| **Edge 风格现代体验** | 基于 **Microsoft Edge (Fluent 2)** 风格重构一体化顶栏、收藏夹/历史侧边栏、双栏设置中心与简洁起始页；支持**固定标签页**、单标签切换内核、后台休眠与**会话持久化恢复**、书签在线编辑与 **HTML / JSON 导入导出**、一键复制链接与**手机扫码接力二维码**、浅色 / 深色主题与**必应每日一图 / 纯色 / 图片壁纸** |
+| **Edge 风格现代体验** | 基于 **Microsoft Edge (Fluent 2)** 风格重构一体化顶栏、收藏夹/历史侧边栏、双栏设置中心与简洁起始页；支持**自定义首页与起始页模块开关**、标签页旋转加载动画、**固定标签页**、单标签切换内核、后台休眠与**会话持久化恢复**、书签在线编辑与 **HTML / JSON 导入导出**、一键复制链接与**手机扫码接力二维码**、手机端双行底栏适配、浅色 / 深色主题与**必应每日 8 天壁纸切换 / 纯色 / 图片壁纸** |
+| **飞牛原生下载管理** | 深度适配 fnOS `data-share`（默认 `aurora/downloads`）与应用授权目录，隔离私密配置与用户文件；Edge 风格弹出式下载浮窗支持 SSE 实时进度、搜索过滤、取消/重试与取回本地，Scramjet内核与轻量代理均自动接管网页下载（含 GitHub Releases 大文件直存 NAS） |
 | **搜索与标识** | 内置 4 大搜索引擎 + **一键添加热门引擎** + 粘贴搜索页网址自动识别添加，内置 `g / b / gh / bili / zh / yt / wiki` **快捷搜索词**；支持桌面 / 移动 **User-Agent 切换** |
 | **强制访问鉴权** | 首次使用强制设置 ≥ 6 位访问密码，`scrypt` 随机盐哈希存储，支持防爆破限流、修改密码自动轮换会话与退出登录 |
 | **完整 HTTPS 证书中心** | 内置 **ACME (DNS-01)** 自动申请与 30 天自动续期（支持 Cloudflare / 阿里云 DNS / 腾讯云 DNSPod）、**飞牛系统证书自动探测**、**网页热导入自定义证书**、SNI 多源热切换与本机根 CA，免装 CA 即可在局域网与 Android 飞牛 App 运行 Scramjet内核 |
@@ -152,9 +153,13 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 ---
 
-## 文件下载与旧版数据
+## 飞牛原生文件下载
 
-自 `v1.0.26` 起，应用移除了 NAS 下载管理、任务接口与目录选择功能，聚焦网页代理与日常浏览。网页中的下载链接交由访问设备的浏览器处理；根证书下载保留。升级不会主动删除旧版已保存的文件，可通过 fnOS 文件管理器访问原保存目录。
+自 `v1.0.42` 起，极光浏览器基于飞牛 fnOS 官方文件权限规范全新推出**原生 NAS 下载管理**：
+
+- **与飞牛文件夹无缝适配**：默认将文件保存至应用专属共享目录 `aurora/downloads`（`config/resource` 声明的 `data-share`），可直接通过飞牛「文件管理」访问；如需下载到「影视」「文档」等其他共享目录，只需在 **fnOS 应用中心 → 极光浏览器 → 文件夹授权** 中勾选目标目录，即可在「设置 → 下载与存储」一键切换。
+- **私密配置与用户文件隔离**：访问密码哈希、ACME 证书密钥、书签和浏览历史严格存放在应用私有数据目录，与用户可见的下载目录完全隔离，不会暴露敏感配置。
+- **Edge 风格下载浮窗与全链路拦截**：点击顶栏下载图标或使用菜单「下载（`Ctrl+J`）」即可展开独立下载浮窗，实时查看下载速率与进度，支持搜索筛选、取消/重试、一键下载到本地设备或清理记录；网页点击附件或 GitHub Releases 安装包时，Scramjet内核与轻量代理均会自动接管并直存 NAS。
 
 ---
 
@@ -162,7 +167,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 代码推送或合并到 `main` 后，[发布工作流](.github/workflows/release.yml) 会自动执行：
 
-1. 静态语法检查、Node 回归测试（110 项）与 Python 版本逻辑测试（11 项）。
+1. 静态语法检查、Node 回归测试（121 项）与 Python 版本逻辑测试（11 项）。
 2. 自动计算版本号并构建 **ARM64** 与 **x86_64** 双架构 `.fpk`。
 3. 发布 GitHub Release 并同步更新 FnDepot `fnpack.json` 索引与 SHA-256 校验值。
 
@@ -176,7 +181,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 | 目录 | 说明 |
 | --- | --- |
-| [app/server](app/server) | Node.js 服务端、鉴权与限流、轻量代理、多源 TLS/SNI、ACME (DNS-01) 与存储模块 |
+| [app/server](app/server) | Node.js 服务端、鉴权与限流、轻量代理、NAS 原生下载管理、多源 TLS/SNI、ACME (DNS-01) 与存储模块 |
 | [app/www](app/www) | 浏览器前端界面、Scramjet Service Worker 与交互逻辑 |
 | [app/ui](app/ui) | fnOS 桌面入口配置与应用图标 |
 | [cmd](cmd) / [config](config) / [wizard](wizard) | fnOS 应用生命周期脚本、权限与资源声明、安装/配置向导 |

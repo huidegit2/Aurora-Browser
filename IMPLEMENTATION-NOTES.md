@@ -1,8 +1,16 @@
 # 实施与验证记录
 
-本文记录已交付的改动、验证证据与后续边界。文档更新于 **2026-11-28**；[v1.0.24](https://github.com/huidegit2/Aurora-Browser/releases/tag/v1.0.24) 已于 **2026-11-27** 正式发布。
+本文记录已交付的改动、验证证据与后续边界。最新更新于 **2026-12-18**（`v1.0.42`）。
 
-当前继续使用原生 fnOS FPK 和浏览器端代理。从 v1.0.26 起移除 NAS 下载管理，保留标签、书签、历史、访问保护和证书配置。本文按版本记录变更，历史结果不代表后续版本自动通过相同验证。
+当前继续使用原生 fnOS FPK 和浏览器端代理。`v1.0.41` 完成了 Microsoft Edge (Fluent 2) 界面重构与完整 HTTPS/ACME 证书方案；`v1.0.42` 基于 fnOS `data-share` 与授权目录机制全新重建了隔离式 NAS 原生下载管理，并补充自定义首页、必应 8 天壁纸切换与移动端/飞牛 App 适配。本文按版本记录变更，历史结果不代表后续版本自动通过相同验证。
+
+## v1.0.42 飞牛原生下载管理、自定义首页与移动端适配
+
+- **隔离式 NAS 下载架构**：`config/resource` 声明 `data-share`（`aurora/downloads`）；`cmd/main` 与 `cmd/install_callback` 保持 `DATA_DIR=$VAR_DIR/data` 私有，下载仅允许写入 `TRIM_DATA_SHARE_PATHS` 与 `TRIM_DATA_ACCESSIBLE_PATHS` 白名单目录。新增 `app/server/downloads.js`、下载 REST/SSE/Ingest 接口、轻量代理附件接管与 Scramjet Service Worker 附件及大文件直存接管。
+- **Edge 风格下载浮窗与交互**：工具栏下载按钮、菜单「下载（`Ctrl+J`）」统一联动 `#downloadsFlyout`，`#dlMoreMenu` 独立视口定位防裁剪；网页加载指示改为标签页 SVG 旋转动画。
+- **自定义首页与必应 8 天壁纸**：设置页「外观与习惯 → 主页与起始页」支持极光起始页模块开关（时钟/搜索框/快捷方式）与自定义 `http(s)` 首页网址；`/api/wallpaper/bing?idx=0..7` 支持 8 天缓存与 Fluent 2 角标切换。
+- **移动端与飞牛 App 修复**：修复 iOS 飞牛 App / FN Connect 下 `X-Forwarded-Proto` 多值与受信任 `Origin` 引发的解锁及 `/wisp/` `HTTP 403`；优化触屏窄屏双行底部操作栏与亮色主题密码框焦点样式。
+- **本地验证**：已通过 132 项自动化回归（121 项 Node + 11 项 Python）及本地桌面端实机浏览器交互验证。
 
 ## v1.0.24 交付状态
 

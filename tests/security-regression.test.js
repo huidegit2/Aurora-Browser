@@ -28,6 +28,9 @@ test('management request origins: real origin allowed, foreign and opaque origin
 
 test('reverse proxy respects preserved Host/protocol and ignores forged forwarded host', () => {
     assert.equal(isTrustedBrowserRequest(browserRequest({ host: 'aurora.example', 'x-forwarded-proto': 'https', origin: 'https://aurora.example' })), true);
+    assert.equal(isTrustedBrowserRequest(browserRequest({ host: 'aurora.example', 'x-forwarded-proto': 'HTTPS, http', origin: 'https://aurora.example' })), true);
+    assert.equal(isTrustedBrowserRequest(browserRequest({ host: 'fnconnect.fnos.net', origin: 'https://fnconnect.fnos.net' })), true);
+    assert.equal(isTrustedBrowserRequest(browserRequest({ host: 'fnconnect.fnos.net', origin: 'https://fnconnect.fnos.net', 'sec-fetch-site': 'cross-site' })), false);
     assert.equal(isTrustedBrowserRequest(browserRequest({ 'x-forwarded-host': 'evil.test', origin: 'http://evil.test' })), false);
     assert.equal(isTrustedBrowserRequest(browserRequest({ host: 'nas.local/evil' })), false);
 });
@@ -424,30 +427,33 @@ test('fresh startup creates no NAS download directory or records', t => {
     assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(path.join(app.fixture, 'settings.json'))), 'downloadDir'), false);
 });
 
-test('removed download and directory APIs return 404 even to an authenticated caller', async t => {
+test('arbitrary host filesystem APIs remain removed (404) and download APIs enforce auth and origin', async t => {
     const app = loadApp(t, 'fixture-pass');
     const server = http.createServer(app.requestHandler);
     const origin = await listen(server);
     t.after(() => close(server));
-    const cases = [
-        ['GET', '/api/downloads'], ['POST', '/api/downloads'], ['DELETE', '/api/downloads'],
-        ['POST', '/api/downloads/old/cancel'], ['GET', '/api/downloads/old/file'],
-        ['DELETE', '/api/downloads/old?deleteFile=1'], ['GET', '/api/fs/roots'],
-        ['GET', '/api/fs/list?dir=/'], ['POST', '/api/fs/mkdir']
+    const removedFsRoutes = [
+        ['GET', '/api/fs/roots'],
+        ['GET', '/api/fs/list?dir=/'],
+        ['POST', '/api/fs/mkdir']
     ];
-    for (const [method, route] of cases) {
+    for (const [method, route] of removedFsRoutes) {
         const result = await request(origin + route, {
             method, headers: { origin, 'x-aurora-token': 'fixture-pass', 'content-type': 'application/json' },
-            body: method === 'POST' ? JSON.stringify({ url: 'http://127.0.0.1:1/unused', parent: app.fixture, name: 'unexpected' }) : undefined
+            body: method === 'POST' ? JSON.stringify({ parent: app.fixture, name: 'unexpected' }) : undefined
         });
         assert.equal(result.status, 404, method + ' ' + route);
         assert.equal(JSON.parse(result.body).error, 'API route not found');
     }
+    assert.equal((await request(origin + '/api/downloads', { headers: { origin } })).status, 401);
+    assert.equal((await request(origin + '/api/downloads', { headers: { origin: 'https://evil.example', 'x-aurora-token': 'fixture-pass' } })).status, 403);
+    const ok = await request(origin + '/api/downloads', { headers: { origin, 'x-aurora-token': 'fixture-pass' } });
+    assert.equal(ok.status, 200);
     assert.equal(fs.existsSync(path.join(app.fixture, 'unexpected')), false);
     assert.equal(fs.existsSync(path.join(app.fixture, 'downloads')), false);
 });
 
-test('legacy download files and records are left untouched and removed settings never create a directory', async t => {
+test('legacy arbitrary downloadDir setting is ignored, never creates host dirs, and recovers interrupted records safely', async t => {
     for (const records of ['[{"id":"old","status":"downloading"}]', '{broken legacy records']) {
         let oldDir;
         const app = loadApp(t, 'fixture-pass', { prepare(fixture) {
@@ -474,7 +480,10 @@ test('legacy download files and records are left untouched and removed settings 
         assert.equal(Object.hasOwn(JSON.parse(saved.body), 'downloadDir'), false);
         assert.equal(JSON.parse(saved.body).theme, 'light');
         assert.equal(fs.existsSync(unwantedDir), false);
-        assert.equal(fs.readFileSync(path.join(app.fixture, 'downloads.json'), 'utf8'), records);
+        if (records.startsWith('[')) {
+            const recovered = JSON.parse(fs.readFileSync(path.join(app.fixture, 'downloads.json'), 'utf8'));
+            assert.equal(recovered[0].status, 'failed');
+        }
         assert.equal(fs.readFileSync(path.join(oldDir, 'saved.bin'), 'utf8'), 'old completed file');
         assert.equal(fs.readFileSync(path.join(oldDir, 'pending.bin.part'), 'utf8'), 'old partial file');
         assert.deepEqual(fs.readdirSync(oldDir).sort(), ['pending.bin.part', 'saved.bin']);

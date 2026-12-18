@@ -282,21 +282,9 @@
     color: var(--accent);
   }
 
-  /* 地址栏底边细加载条 */
+  /* 加载进度统一由标签页旋转加载图标承载（对标 Microsoft Edge）；保留节点供状态同步 */
   .loading-bar {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--accent);
-    width: 0%;
-    opacity: 0;
-    pointer-events: none;
-    transition: width 240ms var(--ease-out), opacity 160ms ease;
-  }
-  .loading-bar.active {
-    opacity: 1;
-    width: 85%;
+    display: none !important;
   }
 
   /* Microsoft Edge 一体化顶部标签带（全宽铺满框架底色，活动标签带底部外展弧无缝并入工具栏） */
@@ -444,13 +432,31 @@
     flex-shrink: 0;
   }
   .tab-spinner {
-    width: 13px;
-    height: 13px;
-    border: 2px solid var(--border-color);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: auroraSpin 0.7s linear infinite;
-    display: inline-block;
+    width: 15px;
+    height: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .tab-spinner svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+    animation: auroraSpin 0.85s linear infinite;
+  }
+  .tab-spinner-track {
+    fill: none;
+    stroke: var(--border-strong);
+    stroke-width: 2.1;
+    opacity: 0.45;
+  }
+  .tab-spinner-arc {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-dasharray: 28 50;
   }
   @keyframes auroraSpin { to { transform: rotate(360deg); } }
 
@@ -839,15 +845,17 @@
     background: transparent;
     color: var(--text-secondary);
     font-family: inherit;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 400;
-    padding: 6px 10px;
+    padding: 6px 8px;
     border-radius: 4px;
     cursor: pointer;
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: background-color 120ms ease, color 120ms ease;
   }
   .side-tab:hover {
@@ -1057,6 +1065,398 @@
   .side-row .side-edit:hover {
     background: var(--bg-tab-hover);
     color: var(--accent);
+  }
+  /* 下载按钮环形进度与徽标 */
+  .nav-btn.downloads-btn {
+    position: relative;
+  }
+  .downloads-ring {
+    position: absolute;
+    inset: 2px;
+    width: calc(100% - 4px);
+    height: calc(100% - 4px);
+    pointer-events: none;
+    transform: rotate(-90deg);
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+  .nav-btn.downloads-btn.is-active .downloads-ring {
+    opacity: 1;
+  }
+  .downloads-ring-track {
+    fill: none;
+    stroke: var(--border-strong);
+    stroke-width: 2;
+  }
+  .downloads-ring-fill {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 220ms ease;
+  }
+  .nav-btn.downloads-btn.is-done {
+    color: var(--success);
+  }
+  .downloads-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
+    display: none;
+  }
+  .nav-btn.downloads-btn.is-active .downloads-badge {
+    display: inline-block;
+  }
+  /* Edge 风格弹出式下载浮层（精准对标 Microsoft Edge 下载弹窗） */
+  .downloads-flyout {
+    position: fixed;
+    top: 82px;
+    right: 12px;
+    width: 368px;
+    max-width: calc(100vw - 24px);
+    max-height: min(520px, calc(100dvh - 104px));
+    background: var(--bg-menu);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md);
+    z-index: 960;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    transform-origin: top right;
+    transition: opacity 130ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .downloads-flyout.open {
+    display: flex;
+  }
+  @starting-style {
+    .downloads-flyout.open {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
+  }
+  .dl-flyout-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 12px 10px 16px;
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  .dl-flyout-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .dl-flyout-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .dl-flyout-icon-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 110ms ease, color 110ms ease;
+  }
+  .dl-flyout-icon-btn:hover,
+  .dl-flyout-icon-btn.active {
+    background: var(--bg-tab-hover);
+    color: var(--text-primary);
+  }
+  .dl-more-menu {
+    position: fixed;
+    width: 176px;
+    padding: 4px;
+    border-radius: 8px;
+    background: var(--bg-menu);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-md);
+    z-index: 980;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .dl-more-menu.open {
+    display: flex;
+  }
+  .dl-more-item {
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background-color 110ms ease;
+  }
+  .dl-more-item:hover {
+    background: var(--bg-tab-hover);
+  }
+  .dl-more-item.danger:hover {
+    color: var(--danger);
+  }
+  .dl-flyout-search {
+    padding: 8px 12px 4px;
+    flex-shrink: 0;
+    display: none;
+  }
+  .dl-flyout-search.open {
+    display: block;
+  }
+  .dl-flyout-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px 8px 10px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  /* Edge 风格无边框悬停高亮下载行 */
+  .dl-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: transparent;
+    transition: background-color 110ms ease;
+  }
+  .dl-row:hover,
+  .dl-row:focus-within {
+    background: var(--bg-tab-hover);
+  }
+  .dl-file-icon {
+    width: 28px;
+    height: 28px;
+    margin-top: 1px;
+    border-radius: 6px;
+    background: var(--bg-grouped);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .dl-file-icon .dl-ext-tag {
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 7.5px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 1px 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    color: #fff;
+    letter-spacing: 0.02em;
+  }
+  .dl-file-icon.is-img .dl-ext-tag { background: #107c10; }
+  .dl-file-icon.is-arc .dl-ext-tag { background: #ca5010; }
+  .dl-file-icon.is-app .dl-ext-tag { background: #0067c0; }
+  .dl-file-icon.is-err .dl-ext-tag { background: var(--danger); }
+  .dl-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .dl-name {
+    font-size: 13.5px;
+    font-weight: 400;
+    color: var(--text-primary);
+    line-height: 1.38;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .dl-name.is-deleted {
+    color: var(--text-muted);
+    text-decoration: line-through;
+  }
+  .dl-sub-line {
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+  .dl-sub-line.is-err {
+    color: var(--danger);
+  }
+  .dl-link {
+    border: none;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--accent);
+    text-decoration: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .dl-link:hover {
+    text-decoration: underline;
+  }
+  .dl-progress-track {
+    width: 100%;
+    height: 3px;
+    margin-top: 6px;
+    border-radius: 999px;
+    background: var(--border-color);
+    overflow: hidden;
+  }
+  .dl-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 240ms ease;
+  }
+  .dl-progress-fill.indeterminate {
+    width: 38%;
+    animation: dl-indet 1.2s ease-in-out infinite;
+  }
+  @keyframes dl-indet {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(300%); }
+  }
+  .dl-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    margin-top: 2px;
+    opacity: 0;
+    transition: opacity 110ms ease;
+  }
+  .dl-row:hover .dl-row-actions,
+  .dl-row:focus-within .dl-row-actions,
+  .dl-row.is-active .dl-row-actions {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .dl-row-actions {
+      opacity: 0.9;
+    }
+  }
+  .dl-icon-act {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 110ms ease, color 110ms ease;
+  }
+  .dl-icon-act:hover {
+    background: var(--bg-input-hover);
+    color: var(--text-primary);
+  }
+  .dl-icon-act.danger:hover {
+    color: var(--danger);
+  }
+  /* 设置页：飞牛授权下载目录卡片 */
+  .dl-target-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .dl-target-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+  .dl-target-card:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-tab-hover);
+  }
+  .dl-target-card.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .dl-target-card-main {
+    min-width: 0;
+    flex: 1;
+  }
+  .dl-target-card-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dl-target-card-path {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-family: Consolas, "Cascadia Mono", ui-monospace, monospace;
+    margin-top: 2px;
+    word-break: break-all;
+  }
+  .dl-target-tag {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-card-solid);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .dl-target-tag.ok {
+    color: var(--success);
+    border-color: rgba(16, 124, 16, 0.25);
+  }
+  .dl-target-tag.warn {
+    color: var(--danger);
+    border-color: rgba(196, 43, 28, 0.25);
   }
   .side-row .side-del:hover {
     background: var(--bg-tab-hover);
@@ -1400,21 +1800,106 @@
     color: #ffffff;
     backdrop-filter: blur(8px);
   }
+  /* Edge Fluent 2 必应壁纸信息与切换条（6px 圆角半透明卡片 + 方形微交互按钮） */
   .bing-credit {
     position: fixed;
     right: 14px;
-    bottom: 10px;
-    z-index: 30;
-    max-width: min(360px, 48vw);
-    padding: 4px 9px;
-    border-radius: 4px;
-    background: rgba(0, 0, 0, 0.42);
+    bottom: 12px;
+    z-index: 35;
+    max-width: min(360px, calc(100vw - 28px));
+    height: 30px;
+    padding: 0 4px 0 9px;
+    border-radius: 6px;
+    background: rgba(32, 32, 32, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     color: rgba(255, 255, 255, 0.90);
-    font-size: 11px;
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: auto;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .bing-credit:hover {
+    background: rgba(32, 32, 32, 0.74);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .bing-credit-icon {
+    opacity: 0.78;
+    flex-shrink: 0;
+  }
+  .bing-credit-text {
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    pointer-events: none;
+  }
+  .bing-credit-sep {
+    width: 1px;
+    height: 14px;
+    background: rgba(255, 255, 255, 0.18);
+    flex-shrink: 0;
+  }
+  .bing-switch-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .bing-switch-btn {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.88);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .bing-switch-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+  .bing-switch-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .ntp-toggle-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .ntp-toggle-chip {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+  }
+  .ntp-toggle-chip:hover {
+    background: var(--bg-tab-hover);
+    color: var(--text-primary);
+  }
+  .ntp-toggle-chip.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 500;
   }
   .newtab-bg-layer {
     position: absolute;
@@ -2375,9 +2860,9 @@
   .settings-input:focus,
   .auth-lock-input:focus {
     background: var(--bg-input-focus);
-    border-color: var(--border-color);
-    border-bottom: 2px solid var(--accent);
-    box-shadow: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+    outline: none;
   }
   .https-row {
     display: flex;
@@ -3009,7 +3494,8 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  input:not(.url-input):not([id^="heroInput-"]):focus-visible,
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible,
   select:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
@@ -3069,44 +3555,43 @@
     }
   }
 
-  /* 手机端深度适配（仅触屏手机触发底部拇指胶囊栏 + 100dvh + 16px 防放大；PC 窄窗始终顶栏） */
+  /* 手机端深度适配（仅触屏手机触发底部 Edge 双层拇指栏 + 100dvh + 16px 防放大；PC 窄窗始终顶栏） */
   @media (max-width: 760px) and (hover: none) and (pointer: coarse) {
     .browser-app {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
       grid-template-areas:
-        "tabs    tabs    tabs"
-        "https   https   https"
-        "bmbar   bmbar   bmbar"
-        "content content content"
-        "navleft omni    navright";
+        "tabs    tabs"
+        "https   https"
+        "bmbar   bmbar"
+        "content content"
+        "omni    omni"
+        "navleft navright";
     }
     .safari-chrome {
       display: contents;
     }
     .tab-strip {
-      --new-tab-size: 36px;
+      --new-tab-size: 34px;
       --tab-inset: 10px;
       grid-area: tabs;
       margin: 0;
       height: auto;
       min-height: 44px;
-      padding: calc(4px + env(safe-area-inset-top, 0px)) var(--tab-inset) 4px;
-      background: var(--chrome-surface);
-      -webkit-backdrop-filter: blur(22px) saturate(180%);
-      backdrop-filter: blur(22px) saturate(180%);
+      padding: calc(4px + env(safe-area-inset-top, 0px)) var(--tab-inset) 5px;
+      background: var(--bg-frame);
       border-bottom: 1px solid var(--chrome-edge);
       z-index: 58;
     }
     .tab-item {
       flex: 0 0 auto;
-      height: 36px;
-      gap: 4px;
-      min-width: 92px;
+      height: 34px;
+      gap: 5px;
+      min-width: 96px;
       max-width: 172px;
-      padding: 0 7px 0 9px;
-      border-radius: 999px;
+      padding: 0 7px 0 10px;
+      border-radius: 17px;
     }
     .tab-item::before,
     .tab-item::after,
@@ -3115,11 +3600,11 @@
       display: none;
     }
     .tab-item.pinned {
-      flex: 0 0 36px;
-      width: 36px;
-      min-width: 36px;
-      max-width: 36px;
-      height: 36px;
+      flex: 0 0 34px;
+      width: 34px;
+      min-width: 34px;
+      max-width: 34px;
+      height: 34px;
       border-radius: 999px;
     }
     .tab-close {
@@ -3145,36 +3630,12 @@
 
     .mobile-dock-bg {
       display: block;
-      grid-row: 5;
+      grid-row: 5 / 7;
       grid-column: 1 / -1;
-      background: var(--chrome-surface);
-      -webkit-backdrop-filter: blur(24px) saturate(180%);
-      backdrop-filter: blur(24px) saturate(180%);
+      background: var(--bg-toolbar);
       border-top: 1px solid var(--chrome-edge);
-      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
+      box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.08);
       z-index: 55;
-    }
-    .chrome-nav-left {
-      grid-area: navleft;
-      z-index: 60;
-      padding: 8px 3px calc(8px + env(safe-area-inset-bottom, 0px)) 8px;
-      gap: 2px;
-    }
-    .chrome-nav-right {
-      grid-area: navright;
-      z-index: 60;
-      padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)) 3px;
-      gap: 2px;
-    }
-    #homeBtn,
-    #themeBtn {
-      display: none;
-    }
-    .chrome-nav-left .nav-btn,
-    .chrome-nav-right .nav-btn {
-      width: 38px;
-      height: 38px;
-      border-radius: 999px;
     }
     .omnibox {
       grid-area: omni;
@@ -3182,10 +3643,37 @@
       align-self: center;
       flex: initial;
       min-width: 0;
-      margin: 8px 3px calc(8px + env(safe-area-inset-bottom, 0px));
-      height: 40px;
-      border-radius: 20px;
-      padding: 0 8px 0 6px;
+      width: auto;
+      margin: 8px 12px 4px;
+      height: 38px;
+      border-radius: 19px;
+      padding: 0 8px 0 10px;
+    }
+    .chrome-nav-left {
+      grid-area: navleft;
+      z-index: 60;
+      height: auto;
+      justify-content: space-around;
+      padding: 2px 4px calc(6px + env(safe-area-inset-bottom, 0px)) 8px;
+      gap: 0;
+    }
+    .chrome-nav-right {
+      grid-area: navright;
+      z-index: 60;
+      height: auto;
+      justify-content: space-around;
+      padding: 2px 8px calc(6px + env(safe-area-inset-bottom, 0px)) 4px;
+      gap: 0;
+    }
+    #homeBtn,
+    #themeBtn {
+      display: none;
+    }
+    .chrome-nav-left .nav-btn,
+    .chrome-nav-right .nav-btn {
+      width: 40px;
+      height: 38px;
+      border-radius: 10px;
     }
     .url-input,
     .hero-search input,
@@ -3198,10 +3686,10 @@
       font-size: 16px;
     }
 
-    /* 状态胶囊在移动端静止时自动隐退，有加载/提示/缩放时浮出 */
+    /* 状态胶囊与必应壁纸条定位在底部双层栏上方，绝不遮挡 */
     .status-bar {
       left: 10px;
-      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(102px + env(safe-area-inset-bottom, 0px));
       max-width: calc(100vw - 20px);
       opacity: 0;
       pointer-events: none;
@@ -3214,12 +3702,28 @@
       pointer-events: auto;
       transform: translateY(0);
     }
+    .bing-credit {
+      right: 10px;
+      bottom: calc(102px + env(safe-area-inset-bottom, 0px));
+      max-width: calc(100vw - 20px);
+    }
     .sidebar {
       position: absolute;
       inset: 0 0 0 auto;
       width: min(340px, 90vw);
       z-index: 80;
       box-shadow: var(--shadow-md);
+    }
+    .downloads-flyout {
+      top: auto;
+      left: 8px;
+      right: 8px;
+      bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+      width: auto;
+      max-width: none;
+      max-height: 66dvh;
+      border-radius: 14px;
+      transform-origin: bottom center;
     }
     .find-bar {
       top: calc(50px + env(safe-area-inset-top, 0px));
@@ -3231,9 +3735,9 @@
       width: auto;
     }
     #menuPopup {
-      --menu-reserved: calc(72px + env(safe-area-inset-bottom, 0px) + env(safe-area-inset-top, 0px));
+      --menu-reserved: calc(108px + env(safe-area-inset-bottom, 0px) + env(safe-area-inset-top, 0px));
       top: auto;
-      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(100px + env(safe-area-inset-bottom, 0px));
       right: 10px;
       left: 10px;
       width: auto;
@@ -3274,19 +3778,20 @@
     }
 
     .hero-clock {
-      font-size: 38px;
+      font-size: 40px;
     }
     .hero-sub {
-      font-size: 14px;
+      font-size: 13.5px;
     }
     .newtab-page {
-      padding: 36px 12px 48px;
+      padding: 28px 14px 40px;
     }
     .cards-grid {
-      gap: 4px;
+      gap: 6px;
     }
     .site-card {
-      width: 82px;
+      width: 78px;
+      padding: 10px 4px 8px;
     }
   }
 
@@ -3297,9 +3802,7 @@
         display: none;
       }
       .browser-app:has(#urlInput:focus) .omnibox {
-        grid-column: 1 / -1;
-        margin-left: 10px;
-        margin-right: 10px;
+        margin: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
       }
     }
   }
@@ -3334,8 +3837,7 @@
     .tab-sleep-btn { opacity: 1; width: 32px; height: 32px; }
     .menu-item { min-height: 40px; }
     .menu-zoom-row .zoom-btn { width: 36px; height: 36px; }
-    .site-card-actions { opacity: 0.85; }
-    .site-del,
+    .site-card-actions { display: none; }
     .side-row .side-edit,
     .side-row .side-del { display: inline-flex; opacity: 0.78; }
     .site-del,
@@ -3466,7 +3968,15 @@
     </div>
 
     <div class="chrome-nav-right">
-      <button class="nav-btn" id="sidebarBtn" title="侧边栏：历史 / 书签 (Ctrl+H)" aria-controls="sidebar" aria-expanded="false">
+      <button class="nav-btn downloads-btn" id="downloadsBtn" title="下载 (Ctrl+J)" aria-controls="downloadsFlyout" aria-expanded="false">
+        <svg class="downloads-ring" viewBox="0 0 28 28" aria-hidden="true">
+          <circle class="downloads-ring-track" cx="14" cy="14" r="12" />
+          <circle class="downloads-ring-fill" id="downloadsRingFill" cx="14" cy="14" r="12" stroke-dasharray="75.4" stroke-dashoffset="75.4" />
+        </svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 19h15"/></svg>
+        <span class="downloads-badge" id="downloadsBadge">0</span>
+      </button>
+      <button class="nav-btn" id="sidebarBtn" title="侧边栏：历史 / 收藏夹 (Ctrl+H)" aria-controls="sidebar" aria-expanded="false">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
       </button>
       <button class="nav-btn" id="themeBtn" title="切换深浅色主题">
@@ -3555,12 +4065,43 @@
     <button class="menu-item" data-tab-act="reopen"><span>恢复关闭的标签页</span></button>
   </div>
 
+  <!-- Microsoft Edge 弹出式下载浮层 -->
+  <div class="downloads-flyout" id="downloadsFlyout" role="dialog" aria-label="下载">
+    <div class="dl-flyout-head">
+      <span class="dl-flyout-title">下载</span>
+      <div class="dl-flyout-head-actions">
+        <button class="dl-flyout-icon-btn" id="dlTargetSettingBtn" type="button" title="更改飞牛 NAS 保存文件夹" aria-label="更改飞牛保存文件夹">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button class="dl-flyout-icon-btn" id="dlSearchToggleBtn" type="button" title="搜索下载内容" aria-label="搜索下载内容">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg>
+        </button>
+        <button class="dl-flyout-icon-btn" id="dlMoreBtn" type="button" title="更多操作" aria-label="更多操作" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.55"/><circle cx="12" cy="12" r="1.55"/><circle cx="19" cy="12" r="1.55"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="dl-flyout-search" id="dlSearchWrap">
+      <div class="side-search-box">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <input type="text" id="dlSearchInput" placeholder="搜索下载文件..." autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+    <div class="dl-flyout-body" id="downloadsFlyoutBody"></div>
+  </div>
+  <!-- 下载浮层独立子菜单（固定顶层定位，避免被短浮层裁切或重叠） -->
+  <div class="dl-more-menu" id="dlMoreMenu" role="menu">
+    <button class="dl-more-item" id="dlOpenSettingsItem" type="button" role="menuitem">下载设置与目录</button>
+    <button class="dl-more-item danger" id="dlClearDoneBtn" type="button" role="menuitem">清除所有已完成记录</button>
+  </div>
+
   <!-- 主菜单（一级菜单） -->
   <div class="menu-popup" id="menuPopup">
     <button class="menu-item" data-action="newtab"><span>新建标签页</span><span class="menu-key">Ctrl+T</span></button>
     <button class="menu-item" data-action="reopen-tab"><span>恢复关闭的标签页</span><span class="menu-key">Ctrl+Shift+T</span></button>
     <button class="menu-item" data-action="history"><span>历史记录</span><span class="menu-key">Ctrl+H</span></button>
     <button class="menu-item" data-action="bookmarks-panel"><span>收藏夹</span></button>
+    <button class="menu-item" data-action="downloads"><span>下载</span><span class="menu-key">Ctrl+J</span></button>
     <button class="menu-item" data-action="toggle-bmbar"><span>显示收藏栏</span><span class="menu-check" id="bmbarCheck">✓</span></button>
     <div class="menu-sep"></div>
     <div class="menu-zoom-row">
@@ -3615,6 +4156,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
             <span>书签与标识</span>
           </button>
+          <button type="button" class="settings-tab-btn" role="tab" aria-selected="false" data-settings-tab="downloads">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 19h15"/></svg>
+            <span>下载</span>
+          </button>
           <button type="button" class="settings-tab-btn" role="tab" aria-selected="false" data-settings-tab="security">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             <span>安全与证书</span>
@@ -3647,8 +4192,9 @@
                 <button type="button" class="seg-btn" role="radio" aria-checked="false" data-wallpaper-mode="image">图片</button>
               </div>
             </div>
-            <div class="wallpaper-sub" id="wallpaperBingPanel" style="display:none;">
-              <div class="https-note" id="wallpaperBingNote">由 NAS 后端每日自动缓存必应精选壁纸，打开新标签页即享 Edge 同款每日一图。</div>
+            <div class="wallpaper-sub" id="wallpaperBingPanel" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div class="https-note" id="wallpaperBingNote" style="flex:1;min-width:180px;">由 NAS 后端自动缓存近 8 天必应精选壁纸，支持随时切换。</div>
+              <button type="button" class="btn" id="switchBingWallpaperBtn">换一张壁纸</button>
             </div>
             <div class="wallpaper-sub" id="wallpaperColorPanel" style="display:none;">
               <input type="color" id="wallpaperColorInput" class="wallpaper-color-picker" value="#0f172a" title="选择背景纯色">
@@ -3673,6 +4219,32 @@
               <span class="settings-label">背景模糊</span>
               <input type="range" id="wallpaperBlurInput" min="0" max="20" step="1" value="0">
               <span class="https-note" id="wallpaperBlurVal">0px</span>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">主页与起始页</div>
+            <div class="settings-row">
+              <span class="settings-label">新标签页与主页打开</span>
+              <div class="segmented-control" id="homepageModeSegmented" role="radiogroup" aria-label="主页模式">
+                <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-homepage-mode="dashboard">极光起始页</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-homepage-mode="custom">自定义网址</button>
+              </div>
+            </div>
+            <div class="wallpaper-sub" id="homepageDashboardPanel" style="display:flex;">
+              <div class="ntp-toggle-chips" id="ntpModuleChips">
+                <button type="button" class="ntp-toggle-chip active" data-ntp-toggle="showHeroClock" aria-pressed="true">✓ 时间与日期</button>
+                <button type="button" class="ntp-toggle-chip active" data-ntp-toggle="showHeroSearch" aria-pressed="true">✓ 居中搜索框</button>
+                <button type="button" class="ntp-toggle-chip active" data-ntp-toggle="showHeroBookmarks" aria-pressed="true">✓ 快捷方式</button>
+              </div>
+            </div>
+            <div class="wallpaper-sub" id="homepageCustomPanel" style="display:none;flex-direction:column;gap:8px;width:100%;">
+              <div class="https-row" style="width:100%;">
+                <input id="homepageUrlInput" class="settings-input" type="url" maxlength="512" placeholder="例如 https://cn.bing.com 或 NAS 导航页地址" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn" id="saveHomepageUrlBtn">保存</button>
+                <button type="button" class="btn" id="useCurrentPageHomeBtn">当前页</button>
+              </div>
+              <div class="https-note" id="homepageUrlHint">保存后，点击主页按钮或新建标签页将直接打开该网址（也可填 Sun-Panel / Homepage 等内网导航页）。</div>
             </div>
           </div>
 
@@ -3794,7 +4366,31 @@
           </div>
         </div>
 
-        <!-- Tab 4: 安全与连接 -->
+        <!-- Tab 4: 下载 -->
+        <div class="settings-pane" data-settings-pane="downloads">
+          <div class="settings-group">
+            <div class="settings-group-title">下载方式</div>
+            <div class="settings-row">
+              <span class="settings-label">点击网页下载链接时</span>
+              <div class="segmented-control" id="downloadModeSegmented" role="radiogroup" aria-label="下载保存方式">
+                <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-download-mode="nas">保存到飞牛 NAS</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-download-mode="browser">本机浏览器下载</button>
+              </div>
+            </div>
+            <div class="https-note" id="downloadModeNote">开启「保存到飞牛 NAS」后，网页附件与下载链接会由 NAS 后端流式写入飞牛共享/授权目录，不占手机与电脑本地空间。</div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-head">
+              <span class="settings-group-title">飞牛 NAS 保存位置</span>
+              <button type="button" class="btn" id="refreshDownloadTargetsBtn">刷新目录</button>
+            </div>
+            <div class="dl-target-list" id="downloadTargetsList"></div>
+            <div class="https-note" id="downloadTargetsHint">默认保存至飞牛共享目录 <code>aurora/downloads</code>（可在飞牛「文件管理」中直接查看）。如需保存到 NAS 其他目录（如影视、文档或外接存储），请在飞牛「应用中心 → 极光浏览器 → 文件夹访问权限」中勾选授权文件夹并重启应用，即可在此切换。</div>
+          </div>
+        </div>
+
+        <!-- Tab 5: 安全与连接 -->
         <div class="settings-pane" data-settings-pane="security">
           <div class="settings-group">
             <div class="settings-group-title">安全与访问控制</div>
@@ -4216,10 +4812,19 @@ const state = {
   historyRequest: 0,
   clearingHistory: false,
   deletingHistory: new Set(),
+  downloads: [],
+  downloadTargets: [],
+  downloadFnosManaged: false,
+  downloadEventSource: null,
   settings: {
     searchEngine: 'bing',
     customSearchEngines: [],
     theme: 'system',
+    homepageMode: 'dashboard',
+    homepageUrl: '',
+    showHeroClock: true,
+    showHeroSearch: true,
+    showHeroBookmarks: true,
     wallpaperMode: 'default',
     wallpaperColor: '#0f172a',
     wallpaperImage: '',
@@ -4228,7 +4833,9 @@ const state = {
     userAgentMode: 'auto',
     customUserAgent: '',
     autoSleepMinutes: 0,
-    showBookmarksBar: true
+    showBookmarksBar: true,
+    downloadMode: 'nas',
+    downloadTargetId: 'default'
   },
   settingsRevision: {},
   preferenceWrites: new Map(),
@@ -4238,7 +4845,7 @@ const state = {
   engineMode: 'lite',
   privateNetworkProxy: false,
   privateNetworkProxyLocked: false,
-  ui: { sidebarOpen: false, sidebarPanel: 'history', dialog: null, dialogOpener: null },
+  ui: { sidebarOpen: false, sidebarPanel: 'history', downloadsOpen: false, dialog: null, dialogOpener: null },
   sj: { ready: false, controller: null, bootPromise: null, attempt: 0, keepaliveTimer: null },
   startup: { authenticated: false, issues: {}, promise: null, navigationReady: null },
   https: { enabled: false, port: 18921, mode: 'ca' }
@@ -4828,10 +5435,13 @@ async function bootScramjet() {
       state.sj.lastError = /ssl|certificate|cert/i.test(rawErr)
         ? '浏览器因 SSL 证书未受信任拒绝注册 Service Worker（请配置正规域名证书或信任本机 CA）'
         : /service worker|serviceworker/i.test(rawErr) && /unsupported|不支持/i.test(rawErr)
-          ? '当前浏览器 / App WebView 不支持 Service Worker'
+          ? '当前 App 内置窗口（如 iOS 飞牛 App WKWebView）不支持 Service Worker；请点击右上角「···」在 Safari / 系统浏览器中打开'
           : rawErr.slice(0, 140);
       try { if (pendingController && pendingController.destroy) pendingController.destroy(); } catch {}
-      setStartupIssue('kernel', 'Scramjet 未就绪，已回退轻量内核，可重试');
+      const issueMsg = !('serviceWorker' in navigator)
+        ? '当前 App 内置窗口不支持 Scramjet，请用系统浏览器打开'
+        : 'Scramjet 未就绪，已回退轻量内核，可重试';
+      setStartupIssue('kernel', issueMsg);
       updateEngineBadge();
       console.warn('[fn-browser] Scramjet 启动失败，外网页面回退轻量直连内核:', err);
     }
@@ -5027,21 +5637,64 @@ let lastPopupOpenAt = 0;
 
 function decodeProxyTargetUrl(rawUrl, frameWin) {
   if (!rawUrl) return null;
-  let baseHref = location.origin;
+  const decodeScramjetRest = (rest) => {
+    if (!rest) return null;
+    // Scramjet controller prefixes URLs as /~/sj/<controllerId>/<frameId>/<targetUrl>
+    const match = String(rest).match(/(?:^|\/)(https?(?::\/\/|%3A%2F%2F)[\s\S]*)$/i);
+    if (!match) return null;
+    const target = match[1];
+    try {
+      if (/^https?%3A/i.test(target)) {
+        const qIdx = target.indexOf('?');
+        if (qIdx >= 0) {
+          const head = decodeURIComponent(target.slice(0, qIdx));
+          const decoded = head.includes('?') ? head : head + target.slice(qIdx);
+          return /^https?:\/\//i.test(decoded) ? decoded : null;
+        }
+        const decoded = decodeURIComponent(target);
+        return /^https?:\/\//i.test(decoded) ? decoded : null;
+      }
+      return /^https?:\/\//i.test(target) ? target : null;
+    } catch {}
+    return null;
+  };
+  const rawStr = String(rawUrl).trim();
+  if (rawStr.startsWith('/lite-proxy/')) {
+    try {
+      return fromBase64Url(rawStr.slice('/lite-proxy/'.length).split('?')[0]);
+    } catch {}
+  }
+  if (rawStr.startsWith('/~/sj/')) {
+    const decoded = decodeScramjetRest(rawStr.slice('/~/sj/'.length));
+    if (decoded) return decoded;
+  }
+  if (rawStr.startsWith('/scramjet/')) {
+    const decoded = decodeScramjetRest(rawStr.slice('/scramjet/'.length));
+    if (decoded) return decoded;
+  }
+  let baseHref = '';
   try {
     const loc = frameWin && frameWin.location && frameWin.location.href;
     if (loc) {
       if (loc.startsWith(location.origin + '/lite-proxy/')) {
         const b64 = loc.slice((location.origin + '/lite-proxy/').length).split('?')[0];
         baseHref = fromBase64Url(b64);
+      } else if (loc.startsWith(location.origin + '/~/sj/')) {
+        const decoded = decodeScramjetRest(loc.slice((location.origin + '/~/sj/').length));
+        if (decoded) baseHref = decoded;
       } else if (loc.startsWith(location.origin + '/scramjet/')) {
-        const decoded = decodeURIComponent(loc.slice((location.origin + '/scramjet/').length));
-        if (/^https?:\/\//i.test(decoded)) baseHref = decoded;
-      } else if (/^https?:\/\//i.test(loc)) {
+        const decoded = decodeScramjetRest(loc.slice((location.origin + '/scramjet/').length));
+        if (decoded) baseHref = decoded;
+      } else if (/^https?:\/\//i.test(loc) && !loc.startsWith(location.origin + '/')) {
         baseHref = loc;
       }
     }
   } catch {}
+  if (!baseHref && typeof getActiveTab === 'function') {
+    const active = getActiveTab();
+    if (active && /^https?:\/\//i.test(active.url || '')) baseHref = active.url;
+  }
+  if (!baseHref) baseHref = location.origin;
   let resolved;
   try {
     resolved = new URL(String(rawUrl), baseHref).href;
@@ -5054,14 +5707,33 @@ function decodeProxyTargetUrl(rawUrl, frameWin) {
       return fromBase64Url(b64);
     } catch {}
   }
+  if (resolved.startsWith(location.origin + '/~/sj/')) {
+    const decoded = decodeScramjetRest(resolved.slice((location.origin + '/~/sj/').length));
+    if (decoded) return decoded;
+  }
   if (resolved.startsWith(location.origin + '/scramjet/')) {
-    try {
-      const rest = resolved.slice((location.origin + '/scramjet/').length);
-      const decoded = decodeURIComponent(rest);
-      if (/^https?:\/\//i.test(decoded)) return decoded;
-    } catch {}
+    const decoded = decodeScramjetRest(resolved.slice((location.origin + '/scramjet/').length));
+    if (decoded) return decoded;
   }
   return /^https?:\/\//i.test(resolved) ? resolved : null;
+}
+
+const DIRECT_DOWNLOAD_EXT_RE = /\.(?:fpk|zip|rar|7z|tar|gz|tgz|xz|bz2|zst|apk|ipa|dmg|pkg|exe|msi|msix|deb|rpm|appimage|iso|img|bin|rom|trx|chk|ipk|torrent|pdf|docx?|xlsx?|pptx?|epub|mp4|mkv|avi|mov|mp3|flac|wav|m4a)$/i;
+function isLikelyDownloadUrl(rawUrl) {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
+  try {
+    const u = new URL(rawUrl);
+    const p = u.pathname || '';
+    // GitHub/GitLab code viewer pages (blob/tree/edit) are HTML pages, never raw file downloads.
+    if (/\/(?:blob|tree|edit|blame|commits?)\//i.test(p)) return false;
+    if (/\/releases\/download\//i.test(p)) return true;
+    if (/(?:^|\.)(?:release-assets|objects)\.githubusercontent\.com$/i.test(u.hostname)) return true;
+    if (/^codeload\.github\.com$/i.test(u.hostname)) return true;
+    if (/\/archive\/.+\.(?:zip|tar\.gz|tgz)$/i.test(p)) return true;
+    return DIRECT_DOWNLOAD_EXT_RE.test(p);
+  } catch {
+    return false;
+  }
 }
 
 function openTabFromFramePopup(rawUrl, frameWin) {
@@ -5139,8 +5811,21 @@ function installFramePopupGuards(frameOrWin) {
       const nativeAnchorClick = AnchorProto.click;
       AnchorProto.click = function () {
         try {
-          if (!this.hasAttribute('download') && isPopupTarget(this.getAttribute('target') || this.target)) {
-            const raw = this.getAttribute('scramjet-attr-href') || this.getAttribute('href') || this.href || '';
+          const rewrittenHref = this.getAttribute('href') || this.href || '';
+          const origHref = this.getAttribute('scramjet-attr-href') || '';
+          const raw = /^\/(?:~\/sj|lite-proxy)\//.test(rewrittenHref) ? rewrittenHref : (origHref || rewrittenHref);
+          const decoded = raw && !/^(javascript:|data:|blob:|mailto:|tel:|#)/i.test(raw)
+            ? ((typeof decodeProxyTargetUrl === 'function' ? decodeProxyTargetUrl(raw, win) : '') || raw)
+            : '';
+          const isSelfOrigin = /^https?:\/\//i.test(decoded) && decoded.startsWith(location.origin + '/');
+          if (!isSelfOrigin && (this.hasAttribute('download') || (state.settings.downloadMode === 'nas' && typeof isLikelyDownloadUrl === 'function' && isLikelyDownloadUrl(decoded)))) {
+            if (state.settings.downloadMode === 'nas' && /^https?:\/\//i.test(decoded) && typeof startNasDownload === 'function') {
+              startNasDownload(decoded, { filename: this.getAttribute('download') || '' });
+              return;
+            }
+            if (this.hasAttribute('download')) return nativeAnchorClick.apply(this, arguments);
+          }
+          if (isPopupTarget(this.getAttribute('target') || this.target)) {
             if (raw && !/^(javascript:|data:|blob:|mailto:|tel:|#)/i.test(raw)) {
               openTabFromFramePopup(raw, win);
               return;
@@ -5160,10 +5845,26 @@ function installFramePopupGuards(frameOrWin) {
         const t = e.target;
         const a = t && t.closest ? t.closest('a, area') : null;
         if (!a) return;
-        const raw = a.getAttribute('scramjet-attr-href') || a.getAttribute('href') || a.href || '';
+        const rewrittenHref = a.getAttribute('href') || a.href || '';
+        const origHref = a.getAttribute('scramjet-attr-href') || '';
+        const raw = /^\/(?:~\/sj|lite-proxy)\//.test(rewrittenHref) ? rewrittenHref : (origHref || rewrittenHref);
         if (!raw || /^(javascript:|data:|blob:|mailto:|tel:|#)/i.test(raw)) return;
-        // Leave download links to the browser; do not turn them into proxy tabs.
-        if (a.hasAttribute('download')) return;
+        const decoded = (typeof decodeProxyTargetUrl === 'function' ? decodeProxyTargetUrl(raw, win) : '') || raw;
+        const isSelfOrigin = /^https?:\/\//i.test(decoded) && decoded.startsWith(location.origin + '/');
+        const isExplicitDownload = a.hasAttribute('download');
+        const isDirectFile = !isSelfOrigin && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0
+          && state.settings.downloadMode === 'nas'
+          && typeof isLikelyDownloadUrl === 'function'
+          && isLikelyDownloadUrl(decoded);
+        if (isExplicitDownload || isDirectFile) {
+          if (!isSelfOrigin && state.settings.downloadMode === 'nas' && typeof startNasDownload === 'function' && /^https?:\/\//i.test(decoded)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            startNasDownload(decoded, { filename: a.getAttribute('download') || '' });
+          }
+          return;
+        }
         const targetAttr = a.getAttribute('target') || a.target || '';
         if (!isPopupTarget(targetAttr) && e.button !== 1 && !e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
@@ -5660,7 +6361,7 @@ function showLoading(active, tabId = state.activeTabId, sequence) {
 // 标签页图标：加载中显示旋转圆环，否则显示站点 favicon，失败回退彩色字母块
 function tabFavHtml(tab) {
   if (tab.loading) {
-    return '<span class="tab-spinner"></span>';
+    return '<span class="tab-spinner" aria-label="正在加载"><svg viewBox="0 0 18 18"><circle class="tab-spinner-track" cx="9" cy="9" r="6.5"/><circle class="tab-spinner-arc" cx="9" cy="9" r="6.5"/></svg></span>';
   }
   if (tab.url === 'fn://newtab') {
     return '<span class="tab-dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>';
@@ -6067,13 +6768,24 @@ function renderNewTabPage(pane, tabId) {
   if (wpMode === 'bing') {
     hasCustomBg = true;
     hasPhotoBg = true;
-    const bingUrl = typeof withToken === 'function' ? withToken('/api/wallpaper/bing/image') : '/api/wallpaper/bing/image';
+    const bingIdx = typeof getBingWallpaperIndex === 'function' ? getBingWallpaperIndex() : 0;
+    const rawBingImg = state.bingWallpaper?.imageUrl || `/api/wallpaper/bing/image?idx=${bingIdx}`;
+    const bingUrl = typeof withToken === 'function' ? withToken(rawBingImg) : rawBingImg;
     bgLayerHtml = `<div class="newtab-bg-layer is-image" style="background-image:url(&quot;${escapeHtml(bingUrl)}&quot;);filter:blur(${wpBlur}px);"></div>`;
-    if (typeof ensureBingWallpaperMeta === 'function') ensureBingWallpaperMeta();
-    if (state.bingWallpaper && (state.bingWallpaper.title || state.bingWallpaper.copyright)) {
-      const credit = state.bingWallpaper.title || state.bingWallpaper.copyright;
-      bingCreditHtml = `<div class="bing-credit" title="${escapeHtml(state.bingWallpaper.copyright || credit)}">${escapeHtml(credit)}</div>`;
-    }
+    if (typeof ensureBingWallpaperMeta === 'function') ensureBingWallpaperMeta(bingIdx);
+    const credit = (state.bingWallpaper && (state.bingWallpaper.title || state.bingWallpaper.copyright)) || '必应每日壁纸';
+    const dayTooltip = state.bingWallpaper?.count > 1
+      ? `${state.bingWallpaper.copyright || credit}（第 ${(state.bingWallpaper.index || 0) + 1}/${state.bingWallpaper.count} 天）`
+      : (state.bingWallpaper?.copyright || credit);
+    bingCreditHtml = `<div class="bing-credit" title="${escapeHtml(dayTooltip)}">
+      <svg class="bing-credit-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+      <span class="bing-credit-text">${escapeHtml(credit)}</span>
+      <span class="bing-credit-sep" aria-hidden="true"></span>
+      <span class="bing-switch-group">
+        <button type="button" class="bing-switch-btn" data-bing-step="-1" title="上一张必应壁纸" aria-label="上一张必应壁纸"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button type="button" class="bing-switch-btn" data-bing-step="1" title="下一张必应壁纸" aria-label="下一张必应壁纸"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+      </span>
+    </div>`;
   } else if (wpMode === 'color') {
     hasCustomBg = true;
     bgLayerHtml = `<div class="newtab-bg-layer" style="background:${wpColor};"></div>`;
@@ -6084,14 +6796,17 @@ function renderNewTabPage(pane, tabId) {
     bgLayerHtml = `<div class="newtab-bg-layer is-image" style="background-image:url(&quot;${safeBgUrl}&quot;);filter:blur(${wpBlur}px);"></div>`;
   }
 
-  pane.innerHTML = `
-    ${bgLayerHtml}
-    <div class="newtab-page ${hasCustomBg ? 'has-custom-bg' : ''} ${hasPhotoBg ? 'has-photo-bg' : ''}">
-      <div class="hero-header">
+  const showClock = state.settings.showHeroClock !== false;
+  const showSearch = state.settings.showHeroSearch !== false;
+  const showBookmarks = state.settings.showHeroBookmarks !== false;
+  const heroHeaderHtml = showClock
+    ? `<div class="hero-header">
         <div class="hero-clock">${timeStr}</div>
         <div class="hero-sub">${escapeHtml(formatHeroDate(now))}</div>
-      </div>
-      <div class="hero-search-wrap">
+      </div>`
+    : '';
+  const heroSearchHtml = showSearch
+    ? `<div class="hero-search-wrap">
         <div class="hero-search">
           <button type="button" class="hero-engine-btn" id="heroEngineBtn-${tabId}" aria-haspopup="listbox" aria-expanded="false" title="切换搜索引擎">
             <span class="hero-engine-icon" style="background:${currentEngine.bg};color:${currentEngine.color}">${currentEngine.svg}</span>
@@ -6107,8 +6822,15 @@ function renderNewTabPage(pane, tabId) {
         <div class="hero-engine-menu" id="heroEngineMenu-${tabId}" role="listbox" aria-label="选择搜索引擎">
           ${engineOptionsHtml}
         </div>
-      </div>
-      ${sectionsHtml}
+      </div>`
+    : '';
+
+  pane.innerHTML = `
+    ${bgLayerHtml}
+    <div class="newtab-page ${hasCustomBg ? 'has-custom-bg' : ''} ${hasPhotoBg ? 'has-photo-bg' : ''}">
+      ${heroHeaderHtml}
+      ${heroSearchHtml}
+      ${showBookmarks ? sectionsHtml : ''}
       ${bingCreditHtml}
     </div>
   `;
@@ -6118,54 +6840,64 @@ function renderNewTabPage(pane, tabId) {
   const heroEngineBtn = document.getElementById(`heroEngineBtn-${tabId}`);
   const heroEngineMenu = document.getElementById(`heroEngineMenu-${tabId}`);
 
-  const closeHeroEngineMenu = () => {
-    heroEngineMenu.classList.remove('open');
-    heroEngineBtn.setAttribute('aria-expanded', 'false');
-  };
+  if (heroInput && heroGo && heroEngineBtn && heroEngineMenu) {
+    const closeHeroEngineMenu = () => {
+      heroEngineMenu.classList.remove('open');
+      heroEngineBtn.setAttribute('aria-expanded', 'false');
+    };
 
-  heroEngineBtn.onclick = (e) => {
-    e.stopPropagation();
-    const opening = !heroEngineMenu.classList.contains('open');
-    document.querySelectorAll('.hero-engine-menu.open').forEach((m) => m.classList.remove('open'));
-    heroEngineMenu.classList.toggle('open', opening);
-    heroEngineBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
-    if (opening) heroEngineMenu.scrollIntoView({ block: 'nearest' });
-  };
-
-  const dismissHeroEngineMenu = (e) => {
-    if (isComposingKey(e) || e.key !== 'Escape' || !heroEngineMenu.classList.contains('open')) return;
-    e.preventDefault();
-    closeHeroEngineMenu();
-    if (heroEngineMenu.contains(e.target)) heroEngineBtn.focus();
-  };
-  heroEngineBtn.onkeydown = dismissHeroEngineMenu;
-  heroEngineMenu.onkeydown = dismissHeroEngineMenu;
-
-  heroEngineMenu.querySelectorAll('.hero-engine-opt').forEach((opt) => {
-    opt.onclick = async (e) => {
+    heroEngineBtn.onclick = (e) => {
       e.stopPropagation();
-      const nextEngine = opt.getAttribute('data-engine');
+      const opening = !heroEngineMenu.classList.contains('open');
+      document.querySelectorAll('.hero-engine-menu.open').forEach((m) => m.classList.remove('open'));
+      heroEngineMenu.classList.toggle('open', opening);
+      heroEngineBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      if (opening) heroEngineMenu.scrollIntoView({ block: 'nearest' });
+    };
+
+    const dismissHeroEngineMenu = (e) => {
+      if (isComposingKey(e) || e.key !== 'Escape' || !heroEngineMenu.classList.contains('open')) return;
+      e.preventDefault();
       closeHeroEngineMenu();
-      if (!nextEngine || nextEngine === state.settings.searchEngine) {
-        heroInput.focus();
-        return;
-      }
-      const saving = setPreference('searchEngine', nextEngine);
-      const nextInput = document.getElementById(`heroInput-${tabId}`);
-      if (nextInput) nextInput.focus();
-      await saving;
+      if (heroEngineMenu.contains(e.target)) heroEngineBtn.focus();
+    };
+    heroEngineBtn.onkeydown = dismissHeroEngineMenu;
+    heroEngineMenu.onkeydown = dismissHeroEngineMenu;
+
+    heroEngineMenu.querySelectorAll('.hero-engine-opt').forEach((opt) => {
+      opt.onclick = async (e) => {
+        e.stopPropagation();
+        const nextEngine = opt.getAttribute('data-engine');
+        closeHeroEngineMenu();
+        if (!nextEngine || nextEngine === state.settings.searchEngine) {
+          heroInput.focus();
+          return;
+        }
+        const saving = setPreference('searchEngine', nextEngine);
+        const nextInput = document.getElementById(`heroInput-${tabId}`);
+        if (nextInput) nextInput.focus();
+        await saving;
+      };
+    });
+
+    const triggerSearch = () => {
+      if (heroInput.value.trim()) navigateTab(tabId, heroInput.value);
+    };
+    heroGo.onclick = triggerSearch;
+    heroInput.onkeydown = (e) => {
+      if (isComposingKey(e)) return;
+      if (e.key === 'Enter') triggerSearch();
+      else dismissHeroEngineMenu(e);
+    };
+  }
+
+  pane.querySelectorAll('[data-bing-step]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const delta = Number(btn.getAttribute('data-bing-step')) || 1;
+      if (typeof stepBingWallpaper === 'function') stepBingWallpaper(delta);
     };
   });
-
-  const triggerSearch = () => {
-    if (heroInput.value.trim()) navigateTab(tabId, heroInput.value);
-  };
-  heroGo.onclick = triggerSearch;
-  heroInput.onkeydown = (e) => {
-    if (isComposingKey(e)) return;
-    if (e.key === 'Enter') triggerSearch();
-    else dismissHeroEngineMenu(e);
-  };
 
   pane.querySelectorAll('.site-card:not(.site-card-add)').forEach((card) => {
     card.onclick = () => navigateTab(tabId, card.getAttribute('data-url'));
@@ -6412,18 +7144,25 @@ document.getElementById('starBtn').onclick = async () => {
 // ---------------------------------------------------------------------------
 function openSidebar(panel = 'history') {
   state.ui.sidebarOpen = true;
-  state.ui.sidebarPanel = panel;
+  state.ui.sidebarPanel = panel === 'bookmarks' ? 'bookmarks' : 'history';
   document.getElementById('sidebar').classList.add('open');
-  document.getElementById('sidebarBtn').classList.add('on');
-  document.getElementById('sidebarBtn').setAttribute('aria-expanded', 'true');
+  const sidebarBtn = document.getElementById('sidebarBtn');
+  if (sidebarBtn) {
+    sidebarBtn.classList.add('on');
+    sidebarBtn.setAttribute('aria-expanded', 'true');
+  }
+  if (typeof closeDownloadsFlyout === 'function') closeDownloadsFlyout();
   renderSidebarPanel();
 }
 
 function closeSidebar() {
   state.ui.sidebarOpen = false;
   document.getElementById('sidebar').classList.remove('open');
-  document.getElementById('sidebarBtn').classList.remove('on');
-  document.getElementById('sidebarBtn').setAttribute('aria-expanded', 'false');
+  const sidebarBtn = document.getElementById('sidebarBtn');
+  if (sidebarBtn) {
+    sidebarBtn.classList.remove('on');
+    sidebarBtn.setAttribute('aria-expanded', 'false');
+  }
 }
 
 function toggleSidebar(panel = 'history') {
@@ -6436,7 +7175,7 @@ function toggleSidebar(panel = 'history') {
 
 document.querySelectorAll('.side-tab').forEach((btn) => {
   btn.onclick = () => {
-    state.ui.sidebarPanel = btn.getAttribute('data-panel');
+    state.ui.sidebarPanel = btn.getAttribute('data-panel') === 'bookmarks' ? 'bookmarks' : 'history';
     const searchEl = document.getElementById('sideSearchInput');
     if (searchEl) searchEl.value = '';
     renderSidebarPanel();
@@ -6649,6 +7388,584 @@ async function renderSidebarPanel() {
     return;
   }
 
+}
+
+// ---------------------------------------------------------------------------
+// 飞牛 NAS 下载管理器（支持直连 URL、轻量代理与 Scramjet 附件流式落盘）
+// ---------------------------------------------------------------------------
+function formatDownloadBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let idx = 0;
+  let val = n;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val >= 100 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
+}
+
+function downloadFileExtTag(filename) {
+  const name = String(filename || '');
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) return 'FILE';
+  const ext = name.slice(dot + 1).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return (ext || 'FILE').slice(0, 4);
+}
+
+function syncSwDownloadConfig() {
+  try {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+    navigator.serviceWorker.controller.postMessage({
+      type: 'aurora-download-config',
+      mode: state.settings.downloadMode === 'browser' ? 'browser' : 'nas',
+      targetId: state.settings.downloadTargetId || 'default',
+      token: auroraToken || ''
+    });
+  } catch {}
+}
+
+let downloadsDoneFlashTimer = null;
+function updateDownloadsToolbarBadge(flashDone = false) {
+  const btn = document.getElementById('downloadsBtn');
+  const badge = document.getElementById('downloadsBadge');
+  const ringFill = document.getElementById('downloadsRingFill');
+  if (!btn) return;
+  const active = state.downloads.filter((d) => d.status === 'downloading' || d.status === 'queued');
+  if (active.length > 0) {
+    btn.classList.add('is-active');
+    btn.classList.remove('is-done');
+    if (badge) badge.textContent = String(active.length);
+    if (ringFill) {
+      let total = 0;
+      let received = 0;
+      active.forEach((d) => {
+        if (d.totalBytes > 0) {
+          total += d.totalBytes;
+          received += Math.min(d.receivedBytes || 0, d.totalBytes);
+        }
+      });
+      const ratio = total > 0 ? Math.max(0.08, Math.min(1, received / total)) : 0.35;
+      ringFill.setAttribute('stroke-dashoffset', String((75.4 * (1 - ratio)).toFixed(1)));
+    }
+    btn.title = `下载管理：${active.length} 个任务进行中 (Ctrl+J)`;
+  } else {
+    btn.classList.remove('is-active');
+    if (badge) badge.textContent = '0';
+    if (ringFill) ringFill.setAttribute('stroke-dashoffset', '75.4');
+    btn.title = '下载管理 (Ctrl+J)';
+    if (flashDone) {
+      btn.classList.add('is-done');
+      clearTimeout(downloadsDoneFlashTimer);
+      downloadsDoneFlashTimer = setTimeout(() => btn.classList.remove('is-done'), 2600);
+    }
+  }
+}
+
+function openDownloadsFlyout() {
+  state.ui.downloadsOpen = true;
+  const flyout = document.getElementById('downloadsFlyout');
+  const btn = document.getElementById('downloadsBtn');
+  if (flyout) flyout.classList.add('open');
+  if (btn) {
+    btn.classList.add('on');
+    btn.setAttribute('aria-expanded', 'true');
+  }
+  if (typeof toggleMenu === 'function') toggleMenu(false);
+  renderDownloadsRows();
+  refreshDownloads(true);
+}
+
+function closeDownloadsFlyout() {
+  state.ui.downloadsOpen = false;
+  closeDownloadsMoreMenu();
+  const flyout = document.getElementById('downloadsFlyout');
+  const btn = document.getElementById('downloadsBtn');
+  if (flyout) flyout.classList.remove('open');
+  if (btn) {
+    btn.classList.remove('on');
+    btn.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function toggleDownloadsFlyout() {
+  if (state.ui.downloadsOpen) closeDownloadsFlyout();
+  else openDownloadsFlyout();
+}
+
+function applyDownloadSnapshot(snap) {
+  if (!snap || typeof snap !== 'object') return;
+  if (Array.isArray(snap.items)) state.downloads = snap.items;
+  if (Array.isArray(snap.targets)) state.downloadTargets = snap.targets;
+  if (typeof snap.fnosManaged === 'boolean') state.downloadFnosManaged = snap.fnosManaged;
+  if (typeof snap.activeTargetId === 'string' && snap.activeTargetId) {
+    state.settings.downloadTargetId = snap.activeTargetId;
+  }
+  updateDownloadsToolbarBadge();
+  syncDownloadSettingsControls();
+  if (state.ui.downloadsOpen) {
+    renderDownloadsRows();
+  }
+}
+
+function upsertDownloadRecord(item) {
+  if (!item || typeof item.id !== 'string') return;
+  const idx = state.downloads.findIndex((d) => d.id === item.id);
+  const prevStatus = idx >= 0 ? state.downloads[idx].status : '';
+  if (idx >= 0) state.downloads[idx] = item;
+  else state.downloads.unshift(item);
+  const justCompleted = prevStatus && prevStatus !== 'completed' && item.status === 'completed';
+  updateDownloadsToolbarBadge(justCompleted);
+  if (justCompleted) {
+    showNotice(`下载完成：${item.filename}（已存至 ${item.targetLabel || '飞牛下载目录'}）`);
+  }
+  if (state.ui.downloadsOpen) {
+    updateDownloadsListOnly();
+  }
+}
+
+async function refreshDownloads(silent = false) {
+  try {
+    const snap = await fetchJson('/api/downloads', { headers: authHeaders() });
+    applyDownloadSnapshot(snap);
+  } catch (err) {
+    if (!silent) showNotice(err?.message || '读取下载列表失败');
+  }
+}
+
+let downloadSseRetryTimer = null;
+function connectDownloadEvents() {
+  if (typeof EventSource !== 'function') return;
+  if (state.downloadEventSource) {
+    try { state.downloadEventSource.close(); } catch {}
+    state.downloadEventSource = null;
+  }
+  clearTimeout(downloadSseRetryTimer);
+  try {
+    const es = new EventSource(withToken('/api/downloads/events'));
+    state.downloadEventSource = es;
+    es.addEventListener('snapshot', (e) => {
+      try { applyDownloadSnapshot(JSON.parse(e.data)); } catch {}
+    });
+    es.addEventListener('update', (e) => {
+      try { upsertDownloadRecord(JSON.parse(e.data)); } catch {}
+    });
+    es.addEventListener('remove', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        state.downloads = state.downloads.filter((d) => d.id !== data.id);
+        updateDownloadsToolbarBadge();
+        if (state.ui.downloadsOpen) updateDownloadsListOnly();
+      } catch {}
+    });
+    es.addEventListener('clear', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (Array.isArray(data.items)) state.downloads = data.items;
+        updateDownloadsToolbarBadge();
+        if (state.ui.downloadsOpen) updateDownloadsListOnly();
+      } catch {}
+    });
+    es.onerror = () => {
+      try { es.close(); } catch {}
+      if (state.downloadEventSource === es) state.downloadEventSource = null;
+      if (state.startup.authenticated) {
+        downloadSseRetryTimer = setTimeout(() => connectDownloadEvents(), 5000);
+      }
+    };
+  } catch {}
+}
+
+async function startNasDownload(url, options = {}) {
+  const trimmed = String(url || '').trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    showNotice('请输入有效的 http:// 或 https:// 下载链接');
+    return null;
+  }
+  try {
+    const item = await fetchJson('/api/downloads', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        url: trimmed,
+        filename: options.filename || '',
+        targetId: options.targetId || state.settings.downloadTargetId || 'default'
+      })
+    });
+    upsertDownloadRecord(item);
+    openDownloadsFlyout();
+    showNotice(`已开始下载到飞牛 NAS：${item.filename}`);
+    return item;
+  } catch (err) {
+    showNotice(err?.message || '创建下载任务失败');
+    return null;
+  }
+}
+
+async function cancelNasDownload(id) {
+  try {
+    const item = await fetchJson(`/api/downloads/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      headers: authHeaders()
+    });
+    upsertDownloadRecord(item);
+  } catch (err) {
+    showNotice(err?.message || '取消下载失败');
+  }
+}
+
+async function retryNasDownload(id) {
+  try {
+    const item = await fetchJson(`/api/downloads/${encodeURIComponent(id)}/retry`, {
+      method: 'POST',
+      headers: authHeaders()
+    });
+    upsertDownloadRecord(item);
+  } catch (err) {
+    showNotice(err?.message || '重试下载失败');
+  }
+}
+
+async function deleteNasDownload(id, deleteFile = false) {
+  if (deleteFile && !window.confirm('确定同时删除飞牛 NAS 上已保存的文件吗？此操作不可恢复。')) return;
+  try {
+    await fetchJson(`/api/downloads/${encodeURIComponent(id)}${deleteFile ? '?deleteFile=1' : ''}`, {
+      method: 'DELETE',
+      headers: authHeaders()
+    });
+    state.downloads = state.downloads.filter((d) => d.id !== id);
+    updateDownloadsToolbarBadge();
+    if (state.ui.downloadsOpen) updateDownloadsListOnly();
+    if (deleteFile) showNotice('已删除 NAS 文件及下载记录');
+  } catch (err) {
+    showNotice(err?.message || '删除下载记录失败');
+  }
+}
+
+async function clearFinishedDownloads() {
+  try {
+    await fetchJson('/api/downloads', { method: 'DELETE', headers: authHeaders() });
+    state.downloads = state.downloads.filter((d) => d.status === 'downloading' || d.status === 'queued');
+    updateDownloadsToolbarBadge();
+    if (state.ui.downloadsOpen) updateDownloadsListOnly();
+  } catch (err) {
+    showNotice(err?.message || '清理下载记录失败');
+  }
+}
+
+function downloadFileIconHtml(filename, isErr) {
+  const ext = downloadFileExtTag(filename);
+  const cls = isErr
+    ? 'dl-file-icon is-err'
+    : /^(PNG|JPG|JPEG|WEBP|GIF|SVG|ICO)$/i.test(ext)
+      ? 'dl-file-icon is-img'
+      : /^(ZIP|RAR|7Z|TAR|GZ|TGZ|XZ|BZ2)$/i.test(ext)
+        ? 'dl-file-icon is-arc'
+        : /^(FPK|EXE|MSI|DMG|APK|DEB|RPM|BIN|ISO|IMG)$/i.test(ext)
+          ? 'dl-file-icon is-app'
+          : 'dl-file-icon';
+  const showTag = ext && ext !== 'FILE';
+  return `<span class="${cls}" aria-hidden="true">
+    <svg width="20" height="22" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 2h8l5 5v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M12 2v5h5"/></svg>
+    ${showTag ? `<span class="dl-ext-tag">${escapeHtml(ext.slice(0, 3))}</span>` : ''}
+  </span>`;
+}
+
+function buildDownloadsListMarkup() {
+  const searchEl = document.getElementById('dlSearchInput');
+  const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+  const all = state.downloads;
+  if (!all.length) {
+    return `<div class="side-empty">
+      <svg class="side-empty-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 19h15"/></svg>
+      <span>暂无下载记录<br/>网页点击文件下载后将自动保存至飞牛文件夹</span>
+    </div>`;
+  }
+  const list = q
+    ? all.filter((d) => (d.filename || '').toLowerCase().includes(q) || (d.url || '').toLowerCase().includes(q))
+    : all;
+  if (!list.length) {
+    return '<div class="side-empty">没有匹配的下载文件</div>';
+  }
+  const folderSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+  const trashSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
+  const closeSvg = '<svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
+
+  return list.map((d) => {
+    const isActive = d.status === 'downloading' || d.status === 'queued';
+    const isDone = d.status === 'completed';
+    const isDeletedOnDisk = isDone && !d.fileExists;
+    const isErr = d.status === 'failed' || d.status === 'cancelled';
+    const shortFolder = (d.targetLabel || 'aurora/downloads').replace(/^飞牛(?:共享|授权)目录\s*\((.+)\)$/, '$1');
+    let subHtml = '';
+    let progressHtml = '';
+    let rowActionsHtml = '';
+
+    if (d.status === 'queued') {
+      subHtml = `<div class="dl-sub-line"><span>排队等待中…</span></div>`;
+      progressHtml = '<div class="dl-progress-track"><div class="dl-progress-fill indeterminate"></div></div>';
+      rowActionsHtml = `<button class="dl-icon-act danger" type="button" data-dl-act="cancel" data-dl-id="${escapeHtml(d.id)}" title="取消下载" aria-label="取消下载">${closeSvg}</button>`;
+    } else if (d.status === 'downloading') {
+      const recText = formatDownloadBytes(d.receivedBytes);
+      const speedText = d.speedBytesPerSec > 0 ? ` · ${formatDownloadBytes(d.speedBytesPerSec)}/s` : '';
+      if (d.totalBytes > 0) {
+        const pct = Math.min(100, Math.round((d.receivedBytes / d.totalBytes) * 100));
+        subHtml = `<div class="dl-sub-line"><span>${escapeHtml(`${recText} / ${formatDownloadBytes(d.totalBytes)}${speedText} · ${pct}%`)}</span></div>`;
+        progressHtml = `<div class="dl-progress-track"><div class="dl-progress-fill" style="width:${pct}%"></div></div>`;
+      } else {
+        subHtml = `<div class="dl-sub-line"><span>${escapeHtml(`已下载 ${recText}${speedText}`)}</span></div>`;
+        progressHtml = '<div class="dl-progress-track"><div class="dl-progress-fill indeterminate"></div></div>';
+      }
+      rowActionsHtml = `<button class="dl-icon-act danger" type="button" data-dl-act="cancel" data-dl-id="${escapeHtml(d.id)}" title="取消下载" aria-label="取消下载">${closeSvg}</button>`;
+    } else if (isDone) {
+      if (d.fileExists) {
+        subHtml = `<div class="dl-sub-line">
+          <a class="dl-link" href="${escapeHtml(withToken(`/api/downloads/${encodeURIComponent(d.id)}/file`))}" download="${escapeHtml(d.filename)}">下载到本机</a>
+          <span>· ${escapeHtml(formatDownloadBytes(d.totalBytes || d.receivedBytes))} · ${escapeHtml(shortFolder)}</span>
+        </div>`;
+        rowActionsHtml = `
+          <button class="dl-icon-act" type="button" data-dl-act="open-folder" data-dl-id="${escapeHtml(d.id)}" title="飞牛保存位置：${escapeHtml(d.targetPath || shortFolder)}" aria-label="查看保存目录">${folderSvg}</button>
+          <button class="dl-icon-act danger" type="button" data-dl-act="delete-file" data-dl-id="${escapeHtml(d.id)}" title="删除 NAS 文件" aria-label="删除 NAS 文件">${trashSvg}</button>`;
+      } else {
+        subHtml = `<div class="dl-sub-line"><span>已删除</span></div>`;
+        rowActionsHtml = `<button class="dl-icon-act" type="button" data-dl-act="remove" data-dl-id="${escapeHtml(d.id)}" title="从列表移除" aria-label="从列表移除">${closeSvg}</button>`;
+      }
+    } else {
+      const errText = d.error || (d.status === 'cancelled' ? '已取消' : '下载失败');
+      const retryBtn = d.url && /^https?:\/\//i.test(d.url)
+        ? `<button class="dl-link" type="button" data-dl-act="retry" data-dl-id="${escapeHtml(d.id)}">重试</button><span>·</span>`
+        : '';
+      subHtml = `<div class="dl-sub-line is-err">${retryBtn}<span>${escapeHtml(errText)}</span></div>`;
+      rowActionsHtml = `<button class="dl-icon-act" type="button" data-dl-act="remove" data-dl-id="${escapeHtml(d.id)}" title="从列表移除" aria-label="从列表移除">${closeSvg}</button>`;
+    }
+
+    return `<div class="dl-row${isActive ? ' is-active' : ''}" data-dl-id="${escapeHtml(d.id)}">
+      ${downloadFileIconHtml(d.filename, isErr)}
+      <div class="dl-info">
+        <div class="dl-name${isDeletedOnDisk ? ' is-deleted' : ''}" title="${escapeHtml(d.filename)}\n${escapeHtml(d.url || '')}">${escapeHtml(d.filename)}</div>
+        ${progressHtml}
+        ${subHtml}
+      </div>
+      <div class="dl-row-actions">${rowActionsHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+function bindDownloadsListActions(container) {
+  if (!container) return;
+  container.querySelectorAll('[data-dl-act]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const act = btn.getAttribute('data-dl-act');
+      const id = btn.getAttribute('data-dl-id');
+      if (!id) return;
+      if (act === 'cancel') cancelNasDownload(id);
+      else if (act === 'retry') retryNasDownload(id);
+      else if (act === 'remove') deleteNasDownload(id, false);
+      else if (act === 'delete-file') deleteNasDownload(id, true);
+      else if (act === 'open-folder') {
+        closeDownloadsFlyout();
+        openSettingsModal('downloads');
+      }
+    };
+  });
+}
+
+function updateDownloadsListOnly() {
+  const listEl = document.getElementById('dlListContainer');
+  if (!listEl) return renderDownloadsRows();
+  listEl.innerHTML = buildDownloadsListMarkup();
+  bindDownloadsListActions(listEl);
+}
+
+function closeDownloadsMoreMenu() {
+  const menu = document.getElementById('dlMoreMenu');
+  const btn = document.getElementById('dlMoreBtn');
+  if (menu) menu.classList.remove('open');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function renderDownloadsRows() {
+  const body = document.getElementById('downloadsFlyoutBody');
+  if (!body) return;
+  const activeTarget = state.downloadTargets.find((t) => t.id === state.settings.downloadTargetId) || state.downloadTargets[0];
+  const shortTarget = activeTarget
+    ? activeTarget.label.replace(/^飞牛(?:共享|授权)目录\s*\((.+)\)$/, '$1')
+    : 'aurora/downloads';
+  const folderHeaderBtn = document.getElementById('dlTargetSettingBtn');
+  if (folderHeaderBtn) {
+    folderHeaderBtn.title = `当前保存位置：${activeTarget?.path || shortTarget}（点击更改飞牛目录）`;
+  }
+  body.innerHTML = `<div id="dlListContainer">${buildDownloadsListMarkup()}</div>`;
+  bindDownloadsListActions(document.getElementById('dlListContainer'));
+}
+
+const downloadsToolbarBtnEl = document.getElementById('downloadsBtn');
+if (downloadsToolbarBtnEl) {
+  downloadsToolbarBtnEl.onclick = (e) => {
+    e.stopPropagation();
+    toggleDownloadsFlyout();
+  };
+}
+const dlHeaderFolderBtnEl = document.getElementById('dlTargetSettingBtn');
+if (dlHeaderFolderBtnEl) {
+  dlHeaderFolderBtnEl.onclick = () => {
+    closeDownloadsMoreMenu();
+    closeDownloadsFlyout();
+    openSettingsModal('downloads');
+  };
+}
+const dlSearchToggleBtnEl = document.getElementById('dlSearchToggleBtn');
+if (dlSearchToggleBtnEl) {
+  dlSearchToggleBtnEl.onclick = () => {
+    closeDownloadsMoreMenu();
+    const wrap = document.getElementById('dlSearchWrap');
+    const input = document.getElementById('dlSearchInput');
+    if (!wrap) return;
+    const opening = !wrap.classList.contains('open');
+    wrap.classList.toggle('open', opening);
+    dlSearchToggleBtnEl.classList.toggle('active', opening);
+    if (opening && input) {
+      input.focus();
+    } else if (input) {
+      input.value = '';
+      updateDownloadsListOnly();
+    }
+  };
+}
+const dlMoreBtnEl = document.getElementById('dlMoreBtn');
+if (dlMoreBtnEl) {
+  dlMoreBtnEl.onclick = (e) => {
+    e.stopPropagation();
+    const menu = document.getElementById('dlMoreMenu');
+    if (!menu) return;
+    const open = !menu.classList.contains('open');
+    if (open) {
+      const rect = dlMoreBtnEl.getBoundingClientRect();
+      const menuW = 176;
+      const menuH = 88;
+      const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rect.right - menuW));
+      const top = (rect.bottom + 6 + menuH <= window.innerHeight - 8)
+        ? rect.bottom + 6
+        : Math.max(8, rect.top - menuH - 6);
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+    }
+    menu.classList.toggle('open', open);
+    dlMoreBtnEl.setAttribute('aria-expanded', String(open));
+  };
+}
+const dlOpenSettingsItemEl = document.getElementById('dlOpenSettingsItem');
+if (dlOpenSettingsItemEl) {
+  dlOpenSettingsItemEl.onclick = () => {
+    closeDownloadsMoreMenu();
+    closeDownloadsFlyout();
+    openSettingsModal('downloads');
+  };
+}
+const dlClearDoneBtnEl = document.getElementById('dlClearDoneBtn');
+if (dlClearDoneBtnEl) {
+  dlClearDoneBtnEl.onclick = () => {
+    closeDownloadsMoreMenu();
+    clearFinishedDownloads();
+  };
+}
+const dlSearchInputEl = document.getElementById('dlSearchInput');
+if (dlSearchInputEl) {
+  dlSearchInputEl.addEventListener('input', () => {
+    if (state.ui.downloadsOpen) updateDownloadsListOnly();
+  });
+}
+document.addEventListener('click', (e) => {
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  const moreMenu = document.getElementById('dlMoreMenu');
+  const moreBtn = document.getElementById('dlMoreBtn');
+  if (
+    moreMenu &&
+    moreMenu.classList.contains('open') &&
+    !path.includes(moreMenu) &&
+    !moreMenu.contains(e.target) &&
+    (!moreBtn || (!path.includes(moreBtn) && !moreBtn.contains(e.target)))
+  ) {
+    closeDownloadsMoreMenu();
+  }
+  if (!state.ui.downloadsOpen) return;
+  const flyout = document.getElementById('downloadsFlyout');
+  const btn = document.getElementById('downloadsBtn');
+  if (flyout && (path.includes(flyout) || flyout.contains(e.target))) return;
+  if (btn && (path.includes(btn) || btn.contains(e.target))) return;
+  closeDownloadsFlyout();
+});
+
+function syncDownloadSettingsControls() {
+  const mode = state.settings.downloadMode === 'browser' ? 'browser' : 'nas';
+  const seg = document.getElementById('downloadModeSegmented');
+  if (seg) {
+    seg.querySelectorAll('[data-download-mode]').forEach((btn) => {
+      const active = btn.getAttribute('data-download-mode') === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+  const listEl = document.getElementById('downloadTargetsList');
+  if (!listEl) return;
+  const targets = state.downloadTargets;
+  if (!targets.length) {
+    listEl.innerHTML = '<div class="https-note">正在读取飞牛授权目录…</div>';
+    return;
+  }
+  const activeId = state.settings.downloadTargetId || 'default';
+  listEl.innerHTML = targets.map((t) => {
+    const active = t.id === activeId;
+    const badge = t.writable
+      ? '<span class="dl-target-tag ok">可写</span>'
+      : '<span class="dl-target-tag warn">不可写</span>';
+    return `<button type="button" class="dl-target-card${active ? ' active' : ''}" data-dl-target-id="${escapeHtml(t.id)}">
+      <div class="dl-target-card-main">
+        <div class="dl-target-card-title"><span>${escapeHtml(t.label)}</span>${active ? '<span class="dl-target-tag">当前</span>' : ''}</div>
+        <div class="dl-target-card-path">${escapeHtml(t.path)}</div>
+      </div>
+      ${badge}
+    </button>`;
+  }).join('');
+  listEl.querySelectorAll('[data-dl-target-id]').forEach((card) => {
+    card.onclick = () => {
+      const nextId = card.getAttribute('data-dl-target-id');
+      if (nextId && nextId !== state.settings.downloadTargetId) {
+        setPreference('downloadTargetId', nextId);
+      }
+    };
+  });
+}
+
+const downloadModeSegEl = document.getElementById('downloadModeSegmented');
+if (downloadModeSegEl) {
+  downloadModeSegEl.querySelectorAll('[data-download-mode]').forEach((btn) => {
+    btn.onclick = () => {
+      const nextMode = btn.getAttribute('data-download-mode');
+      if (nextMode === 'nas' || nextMode === 'browser') {
+        setPreference('downloadMode', nextMode);
+      }
+    };
+  });
+}
+const refreshDownloadTargetsBtnEl = document.getElementById('refreshDownloadTargetsBtn');
+if (refreshDownloadTargetsBtnEl) {
+  refreshDownloadTargetsBtnEl.onclick = () => refreshDownloads(false);
+}
+
+if ('serviceWorker' in navigator) {
+  try {
+    navigator.serviceWorker.addEventListener('controllerchange', () => syncSwDownloadConfig());
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const data = event && event.data;
+      if (data && data.type === 'aurora-download-intercepted') {
+        showNotice(`正在下载到飞牛 NAS：${data.filename || '附件文件'}`);
+        openDownloadsFlyout();
+      }
+    });
+  } catch {}
 }
 
 // ---------------------------------------------------------------------------
@@ -7252,22 +8569,166 @@ function restoreSavedTabSession() {
 }
 
 let bingWallpaperLoading = false;
-async function ensureBingWallpaperMeta() {
-  if (state.bingWallpaper || bingWallpaperLoading || !state.startup.authenticated) return;
+const BING_WALLPAPER_IDX_KEY = 'aurora_bing_idx';
+function getBingWallpaperIndex() {
+  if (typeof state.bingIndex === 'number' && Number.isFinite(state.bingIndex)) return state.bingIndex;
+  try {
+    const saved = Number.parseInt(localStorage.getItem(BING_WALLPAPER_IDX_KEY) || '0', 10);
+    if (Number.isFinite(saved) && saved >= 0 && saved < 8) {
+      state.bingIndex = saved;
+      return saved;
+    }
+  } catch {}
+  state.bingIndex = 0;
+  return 0;
+}
+
+async function ensureBingWallpaperMeta(idx = getBingWallpaperIndex(), force = false) {
+  if ((!force && state.bingWallpaper && state.bingWallpaper.index === idx) || bingWallpaperLoading || !state.startup.authenticated) return;
   bingWallpaperLoading = true;
   try {
-    const info = await fetchJson('/api/wallpaper/bing', { headers: authHeaders() });
+    const info = await fetchJson(`/api/wallpaper/bing?idx=${encodeURIComponent(String(idx))}`, { headers: authHeaders() });
     if (info && info.ok) {
       state.bingWallpaper = info;
+      state.bingIndex = typeof info.index === 'number' ? info.index : idx;
+      try { localStorage.setItem(BING_WALLPAPER_IDX_KEY, String(state.bingIndex)); } catch {}
       const note = document.getElementById('wallpaperBingNote');
       if (note && (info.title || info.copyright)) {
-        note.textContent = `今日必应壁纸：${info.title || ''}${info.copyright ? `（${info.copyright}）` : ''}`;
+        const countTag = info.count > 1 ? `（第 ${state.bingIndex + 1}/${info.count} 张）` : '';
+        note.textContent = `必应壁纸${countTag}：${info.title || ''}${info.copyright ? ` · ${info.copyright}` : ''}`;
       }
       if (state.settings.wallpaperMode === 'bing') refreshNewTabPages();
     }
   } catch {} finally {
     bingWallpaperLoading = false;
   }
+}
+
+async function stepBingWallpaper(delta = 1) {
+  const count = state.bingWallpaper?.count > 0 ? state.bingWallpaper.count : 8;
+  const cur = getBingWallpaperIndex();
+  const next = ((cur + delta) % count + count) % count;
+  state.bingIndex = next;
+  try { localStorage.setItem(BING_WALLPAPER_IDX_KEY, String(next)); } catch {}
+  await ensureBingWallpaperMeta(next, true);
+}
+
+const switchBingWallpaperBtnEl = document.getElementById('switchBingWallpaperBtn');
+if (switchBingWallpaperBtnEl) {
+  switchBingWallpaperBtnEl.onclick = async () => {
+    switchBingWallpaperBtnEl.disabled = true;
+    try {
+      await stepBingWallpaper(1);
+    } finally {
+      switchBingWallpaperBtnEl.disabled = false;
+    }
+  };
+}
+
+function getHomeTargetUrl() {
+  if (state.settings.homepageMode === 'custom') {
+    const raw = String(state.settings.homepageUrl || '').trim();
+    if (/^https?:\/\//i.test(raw)) return raw;
+  }
+  return 'fn://newtab';
+}
+
+function syncHomepageControls() {
+  const mode = state.settings.homepageMode === 'custom' ? 'custom' : 'dashboard';
+  document.querySelectorAll('#homepageModeSegmented [data-homepage-mode]').forEach((btn) => {
+    const active = btn.getAttribute('data-homepage-mode') === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  const dashPanel = document.getElementById('homepageDashboardPanel');
+  const customPanel = document.getElementById('homepageCustomPanel');
+  if (dashPanel) dashPanel.style.display = mode === 'dashboard' ? 'flex' : 'none';
+  if (customPanel) customPanel.style.display = mode === 'custom' ? 'flex' : 'none';
+  const urlInput = document.getElementById('homepageUrlInput');
+  if (urlInput && document.activeElement !== urlInput) {
+    urlInput.value = state.settings.homepageUrl || '';
+  }
+  const labels = {
+    showHeroClock: '时间与日期',
+    showHeroSearch: '居中搜索框',
+    showHeroBookmarks: '快捷方式'
+  };
+  document.querySelectorAll('#ntpModuleChips [data-ntp-toggle]').forEach((chip) => {
+    const key = chip.getAttribute('data-ntp-toggle');
+    const on = state.settings[key] !== false;
+    chip.classList.toggle('active', on);
+    chip.setAttribute('aria-pressed', String(on));
+    chip.textContent = `${on ? '✓ ' : ''}${labels[key] || ''}`;
+  });
+}
+
+document.querySelectorAll('#homepageModeSegmented [data-homepage-mode]').forEach((btn) => {
+  btn.onclick = () => {
+    const nextMode = btn.getAttribute('data-homepage-mode');
+    if (nextMode === 'dashboard' || nextMode === 'custom') {
+      setPreference('homepageMode', nextMode);
+    }
+  };
+});
+
+document.querySelectorAll('#ntpModuleChips [data-ntp-toggle]').forEach((chip) => {
+  chip.onclick = () => {
+    const key = chip.getAttribute('data-ntp-toggle');
+    if (!key) return;
+    const nextVal = state.settings[key] === false;
+    setPreference(key, nextVal);
+  };
+});
+
+const saveHomepageUrlBtnEl = document.getElementById('saveHomepageUrlBtn');
+if (saveHomepageUrlBtnEl) {
+  saveHomepageUrlBtnEl.onclick = async () => {
+    const input = document.getElementById('homepageUrlInput');
+    const raw = input ? input.value.trim() : '';
+    if (!raw) {
+      await setPreference('homepageUrl', '');
+      showNotice('已清空自定义首页网址');
+      return;
+    }
+    const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) ? raw : `https://${raw}`;
+    let parsed;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      showNotice('请输入有效的 http:// 或 https:// 网址');
+      return;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      showNotice('自定义首页仅支持 http:// 或 https:// 网址');
+      return;
+    }
+    try {
+      await writeSetting('homepageUrl', parsed.toString());
+      state.settings.homepageUrl = parsed.toString();
+      if (state.settings.homepageMode !== 'custom') {
+        await setPreference('homepageMode', 'custom');
+      } else {
+        syncHomepageControls();
+      }
+      showNotice('自定义首页已保存');
+    } catch (err) {
+      showNotice(err?.message || '自定义首页保存失败');
+    }
+  };
+}
+
+const useCurrentPageHomeBtnEl = document.getElementById('useCurrentPageHomeBtn');
+if (useCurrentPageHomeBtnEl) {
+  useCurrentPageHomeBtnEl.onclick = () => {
+    const tab = getActiveTab();
+    if (!tab || !/^https?:\/\//i.test(tab.url || '')) {
+      showNotice('当前标签页不是网页，请先打开目标网站');
+      return;
+    }
+    const input = document.getElementById('homepageUrlInput');
+    if (input) input.value = tab.url;
+    if (saveHomepageUrlBtnEl) saveHomepageUrlBtnEl.click();
+  };
 }
 
 function syncWallpaperControls() {
@@ -7514,8 +8975,10 @@ function syncPreferenceControls() {
   if (sleep) sleep.value = String(Number(state.settings.autoSleepMinutes) || 0);
   if (typeof renderCustomSearchEnginesList === 'function') renderCustomSearchEnginesList();
   if (typeof syncWallpaperControls === 'function') syncWallpaperControls();
+  if (typeof syncHomepageControls === 'function') syncHomepageControls();
   if (typeof syncRestoreSessionControl === 'function') syncRestoreSessionControl();
   if (typeof syncUserAgentControls === 'function') syncUserAgentControls();
+  if (typeof syncDownloadSettingsControls === 'function') syncDownloadSettingsControls();
   if (typeof syncCustomSelects === 'function') syncCustomSelects();
 }
 
@@ -7523,8 +8986,14 @@ function applyPreference(key, value) {
   state.settings[key] = value;
   if (key === 'showBookmarksBar') return renderBookmarkBar();
   if (key === 'theme') applyTheme(value);
-  if (key === 'searchEngine') refreshNewTabPages();
+  if (key === 'searchEngine' || key === 'showHeroClock' || key === 'showHeroSearch' || key === 'showHeroBookmarks') refreshNewTabPages();
   if (key === 'autoSleepMinutes') refreshBackgroundTabSleepTimers();
+  if (key === 'downloadMode' || key === 'downloadTargetId') {
+    if (typeof syncSwDownloadConfig === 'function') syncSwDownloadConfig();
+    if (state.ui.downloadsOpen && typeof renderDownloadsRows === 'function') {
+      renderDownloadsRows();
+    }
+  }
   syncPreferenceControls();
 }
 
@@ -7785,7 +9254,7 @@ document.querySelectorAll('[role="dialog"]').forEach((dialog) => {
 });
 
 function switchSettingsTab(tabKey = 'general') {
-  const targetKey = ['general', 'search', 'data', 'security'].includes(tabKey) ? tabKey : 'general';
+  const targetKey = ['general', 'search', 'data', 'downloads', 'security'].includes(tabKey) ? tabKey : 'general';
   document.querySelectorAll('#settingsTabs [data-settings-tab]').forEach((btn) => {
     const active = btn.getAttribute('data-settings-tab') === targetKey;
     btn.classList.toggle('active', active);
@@ -7794,11 +9263,13 @@ function switchSettingsTab(tabKey = 'general') {
   document.querySelectorAll('#settingsModal [data-settings-pane]').forEach((pane) => {
     pane.classList.toggle('active', pane.getAttribute('data-settings-pane') === targetKey);
   });
+  if (targetKey === 'downloads' && typeof refreshDownloads === 'function') refreshDownloads(true);
 }
 
 function openSettingsModal(initialTab) {
   if (initialTab) switchSettingsTab(initialTab);
   syncPreferenceControls();
+  if (typeof syncSwDownloadConfig === 'function') syncSwDownloadConfig();
   updatePrivateNetworkProxyControl();
   updateAuthPassStatus();
   updateHttpsSection();
@@ -8336,11 +9807,12 @@ document.getElementById('menuBtn').onclick = (e) => {
 document.getElementById('menuPopup').addEventListener('click', (e) => {
   const item = e.target.closest('[data-action]');
   if (!item) return;
+  e.stopPropagation();
   const action = item.getAttribute('data-action');
   const tab = getActiveTab();
   switch (action) {
     case 'newtab':
-      createTab('fn://newtab');
+      createTab(typeof getHomeTargetUrl === 'function' ? getHomeTargetUrl() : 'fn://newtab');
       break;
     case 'reopen-tab':
       reopenLastClosedTab();
@@ -8350,6 +9822,9 @@ document.getElementById('menuPopup').addEventListener('click', (e) => {
       break;
     case 'bookmarks-panel':
       openSidebar('bookmarks');
+      break;
+    case 'downloads':
+      openDownloadsFlyout();
       break;
     case 'toggle-bmbar':
       setBookmarksBarVisible(!state.settings.showBookmarksBar);
@@ -8733,7 +10208,7 @@ document.addEventListener('click', (e) => {
 // ---------------------------------------------------------------------------
 // 顶部工具栏按钮与地址栏绑定
 // ---------------------------------------------------------------------------
-document.getElementById('newTabBtn').onclick = () => createTab('fn://newtab');
+document.getElementById('newTabBtn').onclick = () => createTab(typeof getHomeTargetUrl === 'function' ? getHomeTargetUrl() : 'fn://newtab');
 
 document.getElementById('backBtn').onclick = () => moveInHistory(-1);
 document.getElementById('forwardBtn').onclick = () => moveInHistory(1);
@@ -8751,7 +10226,7 @@ document.getElementById('pageRetryBtn').onclick = () => {
 
 document.getElementById('homeBtn').onclick = () => {
   const tab = getActiveTab();
-  if (tab) navigateTab(tab.id, 'fn://newtab');
+  if (tab) navigateTab(tab.id, typeof getHomeTargetUrl === 'function' ? getHomeTargetUrl() : 'fn://newtab');
 };
 
 const urlInputEl = document.getElementById('urlInput');
@@ -8914,7 +10389,7 @@ window.addEventListener('keydown', (e) => {
     reopenLastClosedTab();
   } else if (mod && key === 't') {
     e.preventDefault();
-    createTab('fn://newtab');
+    createTab(typeof getHomeTargetUrl === 'function' ? getHomeTargetUrl() : 'fn://newtab');
   } else if (mod && key === 'w') {
     e.preventDefault();
     if (tab) closeTab(tab.id);
@@ -8929,6 +10404,9 @@ window.addEventListener('keydown', (e) => {
   } else if (mod && key === 'h') {
     e.preventDefault();
     toggleSidebar('history');
+  } else if (mod && key === 'j') {
+    e.preventDefault();
+    toggleDownloadsFlyout();
 
   } else if (mod && e.shiftKey && key === 'b') {
     e.preventDefault();
@@ -8967,7 +10445,10 @@ window.addEventListener('keydown', (e) => {
     document.getElementById('forwardBtn').click();
   } else if (e.key === 'Escape') {
     if (document.getElementById('tabContextMenu').classList.contains('open')) closeTabContextMenu();
-    else if (document.getElementById('menuPopup').classList.contains('open')) {
+    else if (state.ui.downloadsOpen) {
+      closeDownloadsFlyout();
+      document.getElementById('downloadsBtn')?.focus();
+    } else if (document.getElementById('menuPopup').classList.contains('open')) {
       toggleMenu(false);
       document.getElementById('menuBtn').focus();
     } else if (document.getElementById('findBar').classList.contains('open')) closeFindBar();
@@ -9405,11 +10886,25 @@ async function loadStartupSettings() {
   if (typeof settings.privateNetworkProxyLocked === 'boolean') state.privateNetworkProxyLocked = settings.privateNetworkProxyLocked;
   if (previousSleep !== state.settings.autoSleepMinutes) refreshBackgroundTabSleepTimers();
   syncPreferenceControls();
+  if (typeof syncSwDownloadConfig === 'function') syncSwDownloadConfig();
   updatePrivateNetworkProxyControl();
   updateAuthPassStatus();
   applyTheme(state.settings.theme || 'system');
   renderBookmarkBar();
   refreshNewTabPages();
+  if (
+    typeof getHomeTargetUrl === 'function' &&
+    state.settings.homepageMode === 'custom' &&
+    state.tabs.length === 1 &&
+    state.tabs[0].url === 'fn://newtab' &&
+    !state.tabs[0].pendingNavigation &&
+    state.tabs[0].history.length === 1
+  ) {
+    const customHome = getHomeTargetUrl();
+    if (customHome !== 'fn://newtab' && typeof navigateTab === 'function') {
+      navigateTab(state.tabs[0].id, customHome);
+    }
+  }
 }
 
 // 认证完成即展示主页；设置、书签、历史与代理内核独立加载、独立失败。
@@ -9443,6 +10938,9 @@ function init() {
       loadPart('bookmarks', '书签', loadBookmarks),
       loadPart('history', '历史记录', () => refreshHistoryCache(true))
     ]);
+    if (typeof refreshDownloads === 'function') refreshDownloads(true);
+    if (typeof syncSwDownloadConfig === 'function') syncSwDownloadConfig();
+    if (typeof connectDownloadEvents === 'function') connectDownloadEvents();
   })().catch((err) => {
     setStartupIssue('startup', '启动失败，可重试');
     console.warn('[fn-browser] 初始化失败:', err);

@@ -79,7 +79,7 @@ function rewriteHtmlForLiteProxy(html, baseUrl) {
 
 const LITE_SANDBOX = 'sandbox allow-scripts allow-forms allow-downloads';
 
-function createLiteProxy({ tokenParam, timeoutMs = 20000, dnsTimeoutMs = 5000, maxHtmlBytes = 8 * 1024 * 1024, allowPrivateNetworkProxy = false, getUserAgent = null, resolveTarget = resolveTargetAddresses }) {
+function createLiteProxy({ tokenParam, timeoutMs = 20000, dnsTimeoutMs = 5000, maxHtmlBytes = 8 * 1024 * 1024, allowPrivateNetworkProxy = false, getUserAgent = null, resolveTarget = resolveTargetAddresses, onAttachmentDownload = null }) {
     return async function handleLiteProxy(req, res, encodedPart, extraSearch) {
         // Response-level sandbox also protects a directly opened proxy URL.
         // Omitting allow-same-origin separates page scripts from our management UI.
@@ -220,6 +220,32 @@ function createLiteProxy({ tokenParam, timeoutMs = 20000, dnsTimeoutMs = 5000, m
                     proxyRes.destroy();
                     res.writeHead(proxyRes.statusCode, resHeaders);
                     return res.end();
+                }
+
+                const contentDisposition = String(resHeaders['content-disposition'] || '');
+                const fetchDest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+                if (
+                    typeof onAttachmentDownload === 'function' &&
+                    req.method === 'GET' &&
+                    proxyRes.statusCode >= 200 &&
+                    proxyRes.statusCode < 300 &&
+                    /^\s*attachment\b/i.test(contentDisposition) &&
+                    (!fetchDest || fetchDest === 'iframe' || fetchDest === 'document')
+                ) {
+                    const accepted = onAttachmentDownload(proxyRes, {
+                        sourceUrl: parsed.toString(),
+                        contentDisposition,
+                        mimeType: String(resHeaders['content-type'] || ''),
+                        totalBytes: parseInt(resHeaders['content-length'] || '0', 10) || 0
+                    });
+                    if (accepted) {
+                        settled = true;
+                        res.writeHead(204, {
+                            'Cache-Control': 'no-store',
+                            'X-Aurora-Download': 'nas'
+                        });
+                        return res.end();
+                    }
                 }
 
                 const contentType = (resHeaders['content-type'] || '').toLowerCase();

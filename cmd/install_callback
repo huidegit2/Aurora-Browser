@@ -5,11 +5,14 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/app}"
 VAR_DIR="${TRIM_PKGVAR:-/tmp/fn-browser}"
+DATA_DIR="$VAR_DIR/data"
 DATA_SHARE_FIRST="${TRIM_DATA_SHARE_PATHS%%:*}"
-DATA_DIR="${DATA_SHARE_FIRST:-$VAR_DIR/data}"
 
 mkdir -p "$VAR_DIR/sessions" 2>/dev/null || true
 mkdir -p "$DATA_DIR" 2>/dev/null || true
+if [ -n "$DATA_SHARE_FIRST" ]; then
+    mkdir -p "$DATA_SHARE_FIRST" 2>/dev/null || true
+fi
 chmod 755 "$VAR_DIR" 2>/dev/null || true
 
 fail_port() {

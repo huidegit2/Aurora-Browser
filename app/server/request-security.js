@@ -7,21 +7,33 @@ function isTrustedBrowserRequest(req, { requireOrigin = false } = {}) {
     const origin = headers.origin;
     const site = headers['sec-fetch-site'];
     if (site === 'cross-site' || site === 'same-site') return false;
-    const protocol = (req.socket && req.socket.encrypted) || headers['x-forwarded-proto'] === 'https'
+    const forwardedProto = String(headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const protocol = (req.socket && req.socket.encrypted) || forwardedProto === 'https'
         ? 'https:' : 'http:';
-    let expected;
+    let expectedUrl;
     try {
         if (typeof headers.host !== 'string' || /[\s/@\\]/.test(headers.host)) return false;
-        expected = new URL(`${protocol}//${headers.host}`).origin;
+        expectedUrl = new URL(`${protocol}//${headers.host}`);
     } catch {
         return false;
     }
+    const expected = expectedUrl.origin;
     if (origin !== undefined) {
         if (typeof origin !== 'string' || origin === 'null') return false;
         try {
             const parsed = new URL(origin);
-            return parsed.origin === expected && parsed.pathname === '/' && !parsed.search && !parsed.hash
-                && !parsed.username && !parsed.password;
+            if (parsed.pathname !== '/' || parsed.search || parsed.hash || parsed.username || parsed.password) {
+                return false;
+            }
+            if (parsed.origin === expected) return true;
+            // Behind reverse proxies (e.g. FN Connect / fnOS App) that terminate TLS and forward
+            // to the HTTP port without X-Forwarded-Proto, browsers/WebViews still send an
+            // https: Origin matching the preserved Host header (cross-site/same-site was already
+            // rejected above, and Origin cannot be forged by untrusted web pages).
+            if (parsed.protocol === 'https:' && parsed.host === expectedUrl.host) {
+                return true;
+            }
+            return false;
         } catch {
             return false;
         }

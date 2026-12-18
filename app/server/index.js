@@ -10,6 +10,7 @@ const { VALID_TLS_MODES, createTlsManager } = require('./tls');
 const { createAcmeManager } = require('./acme');
 const { createLiteProxy } = require('./lite-proxy');
 const { createTransportFetchHandler } = require('./transport-fetch');
+const { createDownloadManager, parseContentDispositionFilename } = require('./downloads');
 const { configureWispPrivateNetwork, resolveTargetAddresses } = require('./network-policy');
 const { isTrustedBrowserRequest, safeCookieValue } = require('./request-security');
 
@@ -127,7 +128,11 @@ function sessionCookieFor(secret) {
 }
 
 function buildSessionCookieHeader(req, secret) {
-    const isHttps = Boolean(req.socket && req.socket.encrypted) || req.headers['x-forwarded-proto'] === 'https';
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const originHeader = String(req.headers.origin || '');
+    const isHttps = Boolean(req.socket && req.socket.encrypted)
+        || forwardedProto === 'https'
+        || originHeader.startsWith('https://');
     if (!secret) {
         return [`${SESSION_COOKIE_NAME}=`, 'HttpOnly', 'SameSite=Lax', 'Path=/', 'Max-Age=0', isHttps ? 'Secure' : '']
             .filter(Boolean)
@@ -192,6 +197,10 @@ const DEFAULT_SETTINGS = {
     customSearchEngines: [],
     theme: 'system',
     homepageMode: 'dashboard',
+    homepageUrl: '',
+    showHeroClock: true,
+    showHeroSearch: true,
+    showHeroBookmarks: true,
     wallpaperMode: 'default',
     wallpaperColor: '#0f172a',
     wallpaperImage: '',
@@ -201,8 +210,14 @@ const DEFAULT_SETTINGS = {
     customUserAgent: '',
     maxHistory: 200,
     allowPrivateNetworkProxy: false,
-    autoSleepMinutes: 0
+    autoSleepMinutes: 0,
+    downloadMode: 'nas',
+    downloadTargetId: 'default'
 };
+
+const VALID_DOWNLOAD_MODES = new Set(['nas', 'browser']);
+let activeDownloadMode = 'nas';
+let activeDownloadTargetId = 'default';
 
 const USER_AGENT_PRESETS = {
     'desktop-chrome': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -211,11 +226,13 @@ const USER_AGENT_PRESETS = {
     'mobile-android': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
 };
 const VALID_UA_MODES = new Set(['auto', 'custom', ...Object.keys(USER_AGENT_PRESETS)]);
+const VALID_HOMEPAGE_MODES = new Set(['dashboard', 'custom']);
 const VALID_WALLPAPER_MODES = new Set(['default', 'bing', 'color', 'image']);
 const MAX_WALLPAPER_IMAGE_LEN = 2 * 1024 * 1024;
 const BING_WALLPAPER_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_BING_IMAGE_BYTES = 4 * 1024 * 1024;
-let bingWallpaperCache = { fetchedAt: 0, meta: null, imageBuf: null, imageType: 'image/jpeg' };
+const BING_WALLPAPER_COUNT = 8;
+let bingWallpaperCache = { fetchedAt: 0, items: [], images: new Map() };
 
 function httpsGetBuffer(urlStr, maxBytes, timeoutMs = 7000) {
     return new Promise((resolve, reject) => {
@@ -261,56 +278,78 @@ function httpsGetBuffer(urlStr, maxBytes, timeoutMs = 7000) {
     });
 }
 
-async function getBingDailyWallpaper(needImage = false) {
+async function getBingDailyWallpaper(needImage = false, requestedIdx = 0) {
     const now = Date.now();
-    const fresh = bingWallpaperCache.meta && (now - bingWallpaperCache.fetchedAt) < BING_WALLPAPER_TTL_MS;
+    const fresh = Array.isArray(bingWallpaperCache.items) && bingWallpaperCache.items.length > 0
+        && (now - bingWallpaperCache.fetchedAt) < BING_WALLPAPER_TTL_MS;
     if (!fresh) {
         const endpoints = [
-            'https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN',
-            'https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN'
+            `https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=${BING_WALLPAPER_COUNT}&mkt=zh-CN`,
+            `https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=${BING_WALLPAPER_COUNT}&mkt=zh-CN`
         ];
-        let meta = null;
+        let parsedItems = [];
         let lastErr = null;
         for (const ep of endpoints) {
             try {
                 const { body } = await httpsGetBuffer(ep, 256 * 1024, 6000);
                 const json = JSON.parse(body.toString('utf8'));
-                const img = Array.isArray(json?.images) ? json.images[0] : null;
-                if (!img || typeof img.url !== 'string') throw new Error('Invalid Bing payload');
+                const list = Array.isArray(json?.images) ? json.images : [];
+                if (!list.length) throw new Error('Invalid Bing payload');
                 const origin = ep.startsWith('https://cn.bing.com') ? 'https://cn.bing.com' : 'https://www.bing.com';
-                const fullUrl = new URL(img.url, origin);
-                if (fullUrl.protocol !== 'https:' || !/(^|\.)bing\.com$/i.test(fullUrl.hostname)) {
-                    throw new Error('Unexpected Bing image host');
+                const collected = [];
+                for (const img of list.slice(0, BING_WALLPAPER_COUNT)) {
+                    if (!img || typeof img.url !== 'string') continue;
+                    const fullUrl = new URL(img.url, origin);
+                    if (fullUrl.protocol !== 'https:' || !/(^|\.)bing\.com$/i.test(fullUrl.hostname)) {
+                        continue;
+                    }
+                    collected.push({
+                        url: fullUrl.toString(),
+                        title: String(img.title || '').slice(0, 80),
+                        copyright: String(img.copyright || '').slice(0, 140),
+                        startdate: String(img.startdate || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '')
+                    });
                 }
-                meta = {
-                    url: fullUrl.toString(),
-                    title: String(img.title || '').slice(0, 80),
-                    copyright: String(img.copyright || '').slice(0, 140),
-                    startdate: String(img.startdate || new Date().toISOString().slice(0, 10)).replace(/[^0-9-]/g, '')
-                };
+                if (!collected.length) throw new Error('No valid Bing wallpaper entries');
+                parsedItems = collected;
                 break;
             } catch (err) {
                 lastErr = err;
             }
         }
-        if (!meta) throw lastErr || new Error('Bing wallpaper fetch failed');
-        const sameImage = bingWallpaperCache.meta && bingWallpaperCache.meta.url === meta.url;
+        if (!parsedItems.length) throw lastErr || new Error('Bing wallpaper fetch failed');
+        const nextImages = new Map();
+        for (const item of parsedItems) {
+            if (bingWallpaperCache.images && bingWallpaperCache.images.has(item.url)) {
+                nextImages.set(item.url, bingWallpaperCache.images.get(item.url));
+            }
+        }
         bingWallpaperCache = {
             fetchedAt: now,
-            meta,
-            imageBuf: sameImage ? bingWallpaperCache.imageBuf : null,
-            imageType: sameImage ? bingWallpaperCache.imageType : 'image/jpeg'
+            items: parsedItems,
+            images: nextImages
         };
     }
-    if (needImage && !bingWallpaperCache.imageBuf) {
-        const { body, contentType } = await httpsGetBuffer(bingWallpaperCache.meta.url, MAX_BING_IMAGE_BYTES, 9000);
+    const count = bingWallpaperCache.items.length;
+    const rawIdx = Number.parseInt(String(requestedIdx ?? 0), 10);
+    const index = Number.isFinite(rawIdx) ? ((rawIdx % count) + count) % count : 0;
+    const meta = bingWallpaperCache.items[index];
+    let imgEntry = bingWallpaperCache.images.get(meta.url) || null;
+    if (needImage && !imgEntry) {
+        const { body, contentType } = await httpsGetBuffer(meta.url, MAX_BING_IMAGE_BYTES, 9000);
         if (!/^image\/(jpeg|jpg|png|webp)/i.test(contentType)) {
             throw new Error('Unexpected Bing image content-type');
         }
-        bingWallpaperCache.imageBuf = body;
-        bingWallpaperCache.imageType = contentType.split(';')[0].trim();
+        imgEntry = { buf: body, type: contentType.split(';')[0].trim() };
+        bingWallpaperCache.images.set(meta.url, imgEntry);
     }
-    return bingWallpaperCache;
+    return {
+        index,
+        count,
+        meta,
+        imageBuf: imgEntry ? imgEntry.buf : null,
+        imageType: imgEntry ? imgEntry.type : 'image/jpeg'
+    };
 }
 let activeUserAgent = '';
 
@@ -388,6 +427,10 @@ readJson(HISTORY_FILE, []);
 const initSettings = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
 if (!ENV_PRIVATE_NETWORK_PROXY_LOCKED) allowPrivateNetworkProxy = initSettings.allowPrivateNetworkProxy === true;
 activeUserAgent = resolveEffectiveUserAgent(initSettings);
+activeDownloadMode = VALID_DOWNLOAD_MODES.has(initSettings.downloadMode) ? initSettings.downloadMode : 'nas';
+activeDownloadTargetId = typeof initSettings.downloadTargetId === 'string' && initSettings.downloadTargetId.trim()
+    ? initSettings.downloadTargetId.trim()
+    : 'default';
 if (!ENV_AUTH_TOKEN) {
     if (typeof initSettings.authPasswordHash === 'string' && initSettings.authPasswordHash.startsWith('scrypt$')) {
         activePasswordHash = initSettings.authPasswordHash;
@@ -423,11 +466,33 @@ const acmeManager = createAcmeManager({
     tlsManager
 });
 
+const downloadManager = createDownloadManager({
+    dataDir: DATA_DIR,
+    env: process.env,
+    getAllowPrivateNetworkProxy: () => allowPrivateNetworkProxy,
+    getUserAgent: () => activeUserAgent,
+    getActiveTargetId: () => activeDownloadTargetId,
+    resolveTarget: resolveTargetAddresses
+});
+
 const handleLiteProxy = createLiteProxy({
     tokenParam: TOKEN_PARAM,
     allowPrivateNetworkProxy: () => allowPrivateNetworkProxy,
     getUserAgent: () => activeUserAgent,
-    resolveTarget: resolveTargetAddresses
+    resolveTarget: resolveTargetAddresses,
+    onAttachmentDownload: (stream, meta) => {
+        if (activeDownloadMode !== 'nas') return false;
+        const filename = parseContentDispositionFilename(meta.contentDisposition);
+        downloadManager.ingestStream(stream, {
+            sourceUrl: meta.sourceUrl,
+            filename,
+            mimeType: meta.mimeType,
+            totalBytes: meta.totalBytes,
+            targetId: activeDownloadTargetId,
+            source: 'lite-proxy'
+        }).catch(() => {});
+        return true;
+    }
 });
 
 const handleTransportFetch = createTransportFetchHandler({
@@ -811,6 +876,88 @@ async function handleApi(req, res, pathname, parsedUrl) {
         return await handleTransportFetch(req, res);
     }
 
+    if (pathname === '/api/downloads/events' && req.method === 'GET') {
+        return downloadManager.attachEventStream(req, res);
+    }
+
+    if (pathname === '/api/downloads/ingest' && req.method === 'POST') {
+        const sp = parsedUrl.searchParams;
+        const filename = sp.get('filename') || String(req.headers['x-aurora-filename'] || '');
+        const sourceUrl = sp.get('url') || String(req.headers['x-aurora-source-url'] || '');
+        const targetId = sp.get('targetId') || String(req.headers['x-aurora-target-id'] || '') || activeDownloadTargetId;
+        const mimeType = sp.get('mimeType') || String(req.headers['x-aurora-mime-type'] || req.headers['content-type'] || '');
+        const totalBytes = parseInt(sp.get('totalBytes') || req.headers['x-aurora-total-bytes'] || req.headers['content-length'] || '0', 10) || 0;
+        try {
+            const item = await downloadManager.ingestStream(req, {
+                sourceUrl,
+                filename,
+                mimeType,
+                totalBytes,
+                targetId,
+                source: 'scramjet'
+            });
+            return sendJson(res, 201, item);
+        } catch (err) {
+            return sendJson(res, err.statusCode || 500, { error: err.message || '保存下载文件失败' });
+        }
+    }
+
+    if (pathname === '/api/downloads') {
+        if (req.method === 'GET') {
+            return sendJson(res, 200, downloadManager.getSnapshot({
+                downloadMode: activeDownloadMode,
+                downloadTargetId: activeDownloadTargetId
+            }));
+        }
+        if (req.method === 'POST') {
+            let data;
+            try {
+                data = await parseBody(req);
+            } catch {
+                return sendJson(res, 400, { error: '请求体 JSON 格式无效' });
+            }
+            try {
+                const item = downloadManager.startUrlDownload({
+                    url: data?.url,
+                    filename: data?.filename || '',
+                    targetId: data?.targetId || activeDownloadTargetId
+                });
+                return sendJson(res, 201, item);
+            } catch (err) {
+                return sendJson(res, err.statusCode || 400, { error: err.message || '创建下载任务失败' });
+            }
+        }
+        if (req.method === 'DELETE') {
+            return sendJson(res, 200, downloadManager.clearFinished());
+        }
+    }
+
+    if (pathname.startsWith('/api/downloads/')) {
+        const rest = pathname.slice('/api/downloads/'.length);
+        const slashIdx = rest.indexOf('/');
+        const id = decodeURIComponent(slashIdx === -1 ? rest : rest.slice(0, slashIdx));
+        const action = slashIdx === -1 ? '' : rest.slice(slashIdx + 1);
+        if (id && !action && req.method === 'DELETE') {
+            const deleteFile = parsedUrl.searchParams.get('deleteFile') === '1';
+            const result = downloadManager.deleteDownload(id, { deleteFile });
+            if (!result) return sendJson(res, 404, { error: '下载记录不存在' });
+            return sendJson(res, 200, result);
+        }
+        if (id && action === 'cancel' && req.method === 'POST') {
+            const item = downloadManager.cancelDownload(id);
+            if (!item) return sendJson(res, 404, { error: '下载记录不存在' });
+            return sendJson(res, 200, item);
+        }
+        if (id && action === 'retry' && req.method === 'POST') {
+            const result = downloadManager.retryDownload(id);
+            if (result.error) return sendJson(res, result.statusCode || 400, { error: result.error });
+            return sendJson(res, 200, result.item);
+        }
+        if (id && action === 'file' && (req.method === 'GET' || req.method === 'HEAD')) {
+            return downloadManager.serveFile(id, req, res);
+        }
+    }
+
     if (pathname === '/api/bookmarks') {
         if (req.method === 'GET') {
             return sendJson(res, 200, readJson(BOOKMARKS_FILE, DEFAULT_BOOKMARKS));
@@ -888,14 +1035,17 @@ async function handleApi(req, res, pathname, parsedUrl) {
 
     if (pathname === '/api/wallpaper/bing' && req.method === 'GET') {
         try {
-            const cached = await getBingDailyWallpaper(false);
+            const idx = parsedUrl.searchParams.get('idx') || '0';
+            const cached = await getBingDailyWallpaper(false, idx);
             const tag = encodeURIComponent(cached.meta.startdate || 'today');
             return sendJson(res, 200, {
                 ok: true,
+                index: cached.index,
+                count: cached.count,
                 title: cached.meta.title,
                 copyright: cached.meta.copyright,
                 startdate: cached.meta.startdate,
-                imageUrl: `/api/wallpaper/bing/image?d=${tag}`
+                imageUrl: `/api/wallpaper/bing/image?idx=${cached.index}&d=${tag}`
             });
         } catch (err) {
             return sendJson(res, 502, { error: `获取必应每日壁纸失败：${err.message}` });
@@ -904,7 +1054,8 @@ async function handleApi(req, res, pathname, parsedUrl) {
 
     if (pathname === '/api/wallpaper/bing/image' && req.method === 'GET') {
         try {
-            const cached = await getBingDailyWallpaper(true);
+            const idx = parsedUrl.searchParams.get('idx') || '0';
+            const cached = await getBingDailyWallpaper(true, idx);
             res.writeHead(200, {
                 'Content-Type': cached.imageType || 'image/jpeg',
                 'Cache-Control': 'private, max-age=21600',
@@ -1027,6 +1178,34 @@ async function handleApi(req, res, pathname, parsedUrl) {
             if (Object.prototype.hasOwnProperty.call(patch, 'restoreSession') && typeof patch.restoreSession !== 'boolean') {
                 return sendJson(res, 400, { error: 'restoreSession must be a boolean' });
             }
+            if (Object.prototype.hasOwnProperty.call(patch, 'homepageMode') && !VALID_HOMEPAGE_MODES.has(patch.homepageMode)) {
+                return sendJson(res, 400, { error: 'homepageMode must be dashboard or custom' });
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'homepageUrl')) {
+                if (typeof patch.homepageUrl !== 'string' || patch.homepageUrl.length > 512) {
+                    return sendJson(res, 400, { error: '自定义首页网址格式无效或过长' });
+                }
+                const trimmedHome = patch.homepageUrl.trim();
+                if (trimmedHome) {
+                    let parsedHome;
+                    try {
+                        parsedHome = new URL(/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmedHome) ? trimmedHome : `https://${trimmedHome}`);
+                    } catch {
+                        return sendJson(res, 400, { error: '自定义首页网址格式无效' });
+                    }
+                    if (parsedHome.protocol !== 'http:' && parsedHome.protocol !== 'https:') {
+                        return sendJson(res, 400, { error: '自定义首页仅支持 http:// 或 https:// 网址' });
+                    }
+                    patch.homepageUrl = parsedHome.toString();
+                } else {
+                    patch.homepageUrl = '';
+                }
+            }
+            for (const boolKey of ['showHeroClock', 'showHeroSearch', 'showHeroBookmarks']) {
+                if (Object.prototype.hasOwnProperty.call(patch, boolKey) && typeof patch[boolKey] !== 'boolean') {
+                    return sendJson(res, 400, { error: `${boolKey} must be a boolean` });
+                }
+            }
             if (Object.prototype.hasOwnProperty.call(patch, 'wallpaperMode') && !VALID_WALLPAPER_MODES.has(patch.wallpaperMode)) {
                 return sendJson(res, 400, { error: 'wallpaperMode must be default, color or image' });
             }
@@ -1057,6 +1236,17 @@ async function handleApi(req, res, pathname, parsedUrl) {
                     return sendJson(res, 400, { error: 'customUserAgent must be a string up to 512 chars' });
                 }
                 patch.customUserAgent = patch.customUserAgent.replace(/[\r\n]+/g, ' ').trim();
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'downloadMode')) {
+                if (!VALID_DOWNLOAD_MODES.has(patch.downloadMode)) {
+                    return sendJson(res, 400, { error: 'downloadMode must be nas or browser' });
+                }
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'downloadTargetId')) {
+                if (typeof patch.downloadTargetId !== 'string' || !downloadManager.isValidTargetId(patch.downloadTargetId)) {
+                    return sendJson(res, 400, { error: '指定的下载目录不在飞牛授权目录范围内' });
+                }
+                patch.downloadTargetId = patch.downloadTargetId.trim();
             }
             const current = readJson(SETTINGS_FILE, DEFAULT_SETTINGS);
             // Ignore the removed download preference and internal auth fields from client patches.
@@ -1104,6 +1294,10 @@ async function handleApi(req, res, pathname, parsedUrl) {
             }
             if (hasPrivateNetworkPatch) allowPrivateNetworkProxy = patch.allowPrivateNetworkProxy;
             activeUserAgent = resolveEffectiveUserAgent(updated);
+            activeDownloadMode = VALID_DOWNLOAD_MODES.has(updated.downloadMode) ? updated.downloadMode : 'nas';
+            activeDownloadTargetId = downloadManager.isValidTargetId(updated.downloadTargetId)
+                ? updated.downloadTargetId
+                : 'default';
             if (nextHash && nextSecret) {
                 activePasswordHash = nextHash;
                 activeSessionSecret = nextSecret;

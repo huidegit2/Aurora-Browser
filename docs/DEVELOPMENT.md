@@ -39,13 +39,14 @@ http://localhost:18920
 | `HOST` | 服务端默认监听 `0.0.0.0`；本地开发示例限定为 `127.0.0.1` |
 | `PORT` | HTTP 端口，默认 `18920` |
 | `HTTPS_PORT` | HTTPS 端口，默认 `18921` |
-| `DATA_DIR` | 数据目录；直接运行源码时默认是项目根目录下的 `data/`，FPK 生命周期会传入 fnOS 应用数据位置 |
+| `DATA_DIR` | 私密应用数据目录（保存鉴权哈希、证书私钥、书签与历史）；直接运行源码时默认是项目根目录下的 `data/`，FPK 生命周期固定传入应用私有变量目录 `$TRIM_PKGVAR/data` |
+| `TRIM_DATA_SHARE_PATHS` / `TRIM_DATA_ACCESSIBLE_PATHS` | fnOS 传入的应用共享下载目录（默认 `aurora/downloads`）与用户已授权共享目录列表，供 NAS 下载管理器限定可写根路径 |
 | `AUTH_TOKEN` | 环境变量访问口令，优先于界面中保存的密码 |
 | `ALLOW_PRIVATE_NETWORK_PROXY` | 可选覆盖 Aurora 设置中的内网访问开关；设为 `1` 强制开启、设为 `0` 强制关闭并锁定界面，未设置时使用已保存设置 |
 | `TLS_CERT_PATH` / `TLS_KEY_PATH` | 自定义入口证书链与私钥路径 |
 | `NODE_EXTRA_CA_CERTS` | Node 进程启动时额外信任的 CA 文件，不能代替客户端入口证书信任 |
 
-FPK 的数据位置由[生命周期脚本](../cmd/main)按 `TRIM_DATA_SHARE_PATHS` 首个条目或应用变量目录确定。排障时应查看实际启动日志和环境，不要把源码开发目录当作已安装应用的数据目录。
+FPK 的私有配置目录由[生命周期脚本](../cmd/main)固定指向 `$TRIM_PKGVAR/data`，与用户可见的下载共享目录（`TRIM_DATA_SHARE_PATHS` / `TRIM_DATA_ACCESSIBLE_PATHS`）严格分离。排障时应查看实际启动日志和环境，不要把源码开发目录当作已安装应用的数据目录。
 
 ## 测试
 
@@ -64,6 +65,7 @@ python3 -m unittest discover -s tests -p 'test_release_version.py' -v
 | --- | --- |
 | [前端回归](../tests/frontend-regression.test.js) | 启动与导航、帧归属、原生下载链接、证书面板与浏览器快捷键 |
 | [安全回归](../tests/security-regression.test.js) | API / WebSocket 来源检查、代理安全、TLS/ACME 鉴权与密钥脱敏、设置写入失败与已移除接口 |
+| [下载与自定义首页回归](../tests/downloads.test.js) | 飞牛下载目录白名单、下载任务 CRUD / SSE / Ingest、Scramjet 双段路径解码、自定义首页校验与下载浮窗 UI 回归 |
 | [TLS 与 ACME 回归](../tests/tls-acme.test.js) | PEM 校验、RFC 6125 通配符匹配、飞牛系统证书探测、SNI 热重载与 ACME DNS-01 (Cloudflare / 阿里云 / 腾讯云) 签发链路 |
 | [版本回归](../tests/test_release_version.py) | 自动递增、标签排序、同提交重跑、输入校验和构建元数据同步 |
 

@@ -6,6 +6,132 @@ importScripts('/controller/controller.sw.js', '/proxy-request-body.js');
 
 const SCRAMJET_PREFIX = '/~/sj/';
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+const DIRECT_ASSET_HOST_RE = /(?:^|\.)(?:githubusercontent\.com|github\.com|s3\.amazonaws\.com|r2\.cloudflarestorage\.com)$/i;
+const DOWNLOADABLE_MIME_RE = /^(?:application\/(?:octet-stream|zip|x-zip-compressed|gzip|x-gzip|x-tar|x-7z-compressed|vnd\.rar|x-rar-compressed|vnd\.android\.package-archive|x-msdownload|x-apple-diskimage|x-iso9660-image|x-debian-package|x-rpm|x-bittorrent))/i;
+const MAX_SW_BLOB_INGEST_BYTES = 16 * 1024 * 1024;
+let auroraDownloadConfig = { mode: 'nas', targetId: 'default', token: '' };
+
+function decodeScramjetSourceUrl(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+        const u = new URL(rawUrl, self.location.origin);
+        if (!u.pathname.startsWith(SCRAMJET_PREFIX)) return '';
+        const rawRest = u.pathname.slice(SCRAMJET_PREFIX.length) + (u.search || '');
+        // Scramjet controller prefixes URLs as /~/sj/<controllerId>/<frameId>/<targetUrl>
+        const match = rawRest.match(/(?:^|\/)(https?(?::\/\/|%3A%2F%2F)[\s\S]*)$/i);
+        if (!match) return '';
+        const target = match[1];
+        let decoded = target;
+        if (/^https?%3A/i.test(target)) {
+            const qIdx = target.indexOf('?');
+            if (qIdx >= 0) {
+                const decodedPath = decodeURIComponent(target.slice(0, qIdx));
+                decoded = decodedPath.includes('?') ? decodedPath : decodedPath + target.slice(qIdx);
+            } else {
+                decoded = decodeURIComponent(target);
+            }
+        }
+        if (/^https?:\/\//i.test(decoded)) return decoded;
+    } catch {}
+    return '';
+}
+
+function isDirectAssetUrl(urlStr) {
+    if (!urlStr) return false;
+    try {
+        const parsed = new URL(urlStr);
+        return DIRECT_ASSET_HOST_RE.test(parsed.hostname);
+    } catch {
+        return false;
+    }
+}
+
+function shouldInterceptDownloadResponse(response, destination) {
+    if (auroraDownloadConfig.mode !== 'nas') return false;
+    if (!response || response.status < 200 || response.status >= 300 || !response.headers) return false;
+    if (destination !== 'iframe' && destination !== 'document') return false;
+    const cd = response.headers.get('content-disposition') || '';
+    if (/^\s*attachment\b/i.test(cd)) return true;
+    const ct = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    return DOWNLOADABLE_MIME_RE.test(ct);
+}
+
+function extractDispositionFilename(headerValue) {
+    if (!headerValue) return '';
+    const ext = headerValue.match(/filename\*\s*=\s*(?:UTF-8|utf-8)?''([^;]+)/i);
+    if (ext && ext[1]) {
+        const raw = ext[1].trim().replace(/^["']|["']$/g, '');
+        try { return decodeURIComponent(raw); } catch { return raw; }
+    }
+    const quoted = headerValue.match(/filename\s*=\s*"([^"]+)"/i);
+    if (quoted && quoted[1]) return quoted[1].trim();
+    const bare = headerValue.match(/filename\s*=\s*([^;]+)/i);
+    if (bare && bare[1]) return bare[1].trim().replace(/^["']|["']$/g, '');
+    return '';
+}
+
+async function ingestScramjetAttachment(response, requestUrl) {
+    const cd = response.headers.get('content-disposition') || '';
+    const filename = extractDispositionFilename(cd);
+    const sourceUrl = decodeScramjetSourceUrl(requestUrl);
+    const mimeType = (response.headers.get('content-type') || '').split(';')[0].trim();
+    const totalBytes = parseInt(response.headers.get('content-length') || '0', 10) || 0;
+    const authHeaders = {};
+    if (auroraDownloadConfig.token) authHeaders['X-Aurora-Token'] = auroraDownloadConfig.token;
+
+    try {
+        const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const win of windows) {
+            if (!isProxiedUrl(win.url)) {
+                win.postMessage({ type: 'aurora-download-intercepted', filename, sourceUrl });
+            }
+        }
+    } catch {}
+
+    // Large files or direct CDN/GitHub release assets: hand off directly to NAS backend
+    // (full NAS bandwidth, real-time SSE progress, avoids Chromium HTTP/1.1 duplex fetch error).
+    if (sourceUrl && (totalBytes > MAX_SW_BLOB_INGEST_BYTES || isDirectAssetUrl(sourceUrl))) {
+        try {
+            if (response.body && typeof response.body.cancel === 'function') {
+                await response.body.cancel();
+            }
+        } catch {}
+        try {
+            const resp = await fetch('/api/downloads', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', ...authHeaders },
+                body: JSON.stringify({
+                    url: sourceUrl,
+                    filename,
+                    targetId: auroraDownloadConfig.targetId || 'default'
+                })
+            });
+            if (resp && resp.ok) return;
+        } catch {}
+        return;
+    }
+
+    // Small authenticated attachments (e.g. OpenWrt config backup): read via blob()
+    // which is 100% HTTP/1.1 compatible across Chrome, Edge, Safari, and Firefox.
+    const params = new URLSearchParams();
+    if (filename) params.set('filename', filename);
+    if (sourceUrl) params.set('url', sourceUrl);
+    if (auroraDownloadConfig.targetId) params.set('targetId', auroraDownloadConfig.targetId);
+    if (mimeType) params.set('mimeType', mimeType);
+    if (totalBytes > 0) params.set('totalBytes', String(totalBytes));
+    const ingestUrl = `/api/downloads/ingest?${params.toString()}`;
+
+    try {
+        const blob = await response.blob();
+        await fetch(ingestUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/octet-stream', ...authHeaders },
+            body: blob
+        });
+    } catch {}
+}
 const BLOCKING_RESPONSE_HEADERS = [
     'x-frame-options',
     'content-security-policy',
@@ -138,6 +264,12 @@ async function routeProxyRequest(event) {
             }
         });
 
+    if (shouldInterceptDownloadResponse(routedResponse, req.destination)) {
+        const uploadTask = ingestScramjetAttachment(routedResponse, req.url);
+        if (typeof event.waitUntil === 'function') event.waitUntil(uploadTask);
+        return new Response(null, { status: 204 });
+    }
+
     return sanitizeProxyResponse(routedResponse, req.destination);
 }
 
@@ -147,6 +279,14 @@ self.addEventListener('install', () => {
 
 self.addEventListener('activate', (event) => {
     event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('message', (event) => {
+    const data = event && event.data;
+    if (!data || data.type !== 'aurora-download-config') return;
+    if (data.mode === 'nas' || data.mode === 'browser') auroraDownloadConfig.mode = data.mode;
+    if (typeof data.targetId === 'string' && data.targetId.trim()) auroraDownloadConfig.targetId = data.targetId.trim();
+    if (typeof data.token === 'string') auroraDownloadConfig.token = data.token;
 });
 
 self.addEventListener('fetch', (event) => {

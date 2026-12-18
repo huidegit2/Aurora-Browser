@@ -928,15 +928,17 @@ test('dialogs take priority over shortcuts, close one layer at a time and cancel
   assert.equal(h.state.ui.dialog.id, 'authLockModal');
 });
 
-test('download shortcut is left to the host browser after NAS management is removed', () => {
+test('download shortcut Ctrl+J / Cmd+J toggles the Edge Downloads flyout', () => {
   const h = harness();
+  let toggled = 0;
+  h.context.toggleDownloadsFlyout = () => { toggled += 1; };
   const onKeydown = installShortcuts(h);
   for (const modifier of ['ctrlKey', 'metaKey']) {
     let prevented = false;
     onKeydown({ key: 'j', [modifier]: true, preventDefault() { prevented = true; } });
-    assert.equal(prevented, false);
+    assert.equal(prevented, true);
   }
-  assert.equal(h.requests.length, 0);
+  assert.equal(toggled, 2);
 });
 
 test('blocked sessionStorage retains URL token and strips the address before authentication', async () => {
