@@ -8,22 +8,9 @@
 
 ### 为飞牛 fnOS 打造的原生网页代理浏览器
 
-无需 Docker · 无需远程桌面 · 零依赖内置 Node.js 运行时 · Microsoft Edge Fluent 2 现代体验
+无需 Docker · 无需远程桌面 · 零依赖内置 Node.js 运行时 · Fluent 2 现代桌面体验
 
-<p>
-  <a href="https://github.com/huidegit2/Aurora-Browser/releases/latest">
-    <img src="https://img.shields.io/github/v/release/huidegit2/Aurora-Browser?style=for-the-badge&color=2563eb&label=最新版本" alt="最新版本" />
-  </a>
-  <a href="#快速安装">
-    <img src="https://img.shields.io/badge/fnOS-ARM64%20%7C%20x86__64-0ea5e9?style=for-the-badge" alt="支持架构" />
-  </a>
-  <a href="#核心亮点">
-    <img src="https://img.shields.io/badge/内核-Scramjet%20%2B%20轻量代理-10b981?style=for-the-badge" alt="双内核代理" />
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/huidegit2/Aurora-Browser?style=for-the-badge&color=475569&label=许可证" alt="AGPL-3.0" />
-  </a>
-</p>
+<p><a href="https://github.com/huidegit2/Aurora-Browser/releases/latest"><img src="https://img.shields.io/github/v/release/huidegit2/Aurora-Browser?style=for-the-badge&color=2563eb&label=Release" alt="Release" /></a> <a href="#快速安装"><img src="https://img.shields.io/badge/fnOS-ARM64%20%7C%20x86__64-0ea5e9?style=for-the-badge" alt="fnOS ARM64 x86_64" /></a> <a href="#核心亮点"><img src="https://img.shields.io/badge/Kernel-Scramjet%20%2B%20Lite-10b981?style=for-the-badge" alt="Kernel Scramjet + Lite" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-475569?style=for-the-badge" alt="License AGPL-3.0" /></a></p>
 
 <p>
   <a href="https://github.com/huidegit2/Aurora-Browser/releases/latest"><b>立即下载 FPK</b></a>
@@ -54,7 +41,7 @@
     <td align="center" width="50%">
       <img src="assets/screenshots/home-light.png" alt="浅色主题新标签页" />
       <br />
-      <sub><b>浅色起始页</b> · Edge Fluent 2 顶栏、农历时钟、快捷瓷贴与自定义首页</sub>
+      <sub><b>浅色起始页</b> · Fluent 2 一体化顶栏、农历时钟、快捷瓷贴与自定义首页</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/screenshots/home-dark.png" alt="深色主题与收藏夹侧边栏" />
@@ -83,7 +70,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>飞牛原生 NAS 下载</h3>
-      <p>深度适配 fnOS <code>data-share</code>（默认 <code>aurora/downloads</code>）与应用授权文件夹，私密配置与用户文件严格隔离；Edge 风格独立弹出式下载浮窗支持 SSE 实时进度、GitHub 大文件直存与一键取回本地。</p>
+      <p>深度适配 fnOS <code>data-share</code>（默认 <code>aurora/downloads</code>）与应用授权文件夹，私密配置与用户文件严格隔离；独立弹出式下载浮窗支持 SSE 实时进度、GitHub 大文件直存与一键取回本地。</p>
     </td>
   </tr>
   <tr>
@@ -92,7 +79,7 @@
       <p>内置零依赖 <b>ACME (DNS-01)</b> 自动申请与 30 天续期（支持 Cloudflare / 阿里云 / 腾讯云），同步支持<b>飞牛系统证书自动探测</b>与网页 PEM 热导入；SNI 自动匹配，局域网与飞牛 App 免装 CA 即可畅跑 Scramjet内核。</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Edge Fluent 2 现代体验</h3>
+      <h3>Fluent 2 现代体验</h3>
       <p>一体化桌面顶栏、标签页旋转加载动画、双栏设置中心与手机双行底栏；支持<b>自定义首页与起始页模块开关</b>、<b>必应每日 8 天壁纸</b>、固定标签页、后台休眠恢复、书签 HTML/JSON 导入导出及手机扫码接力。</p>
     </td>
   </tr>
@@ -214,7 +201,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 | 目录 | 说明 |
 | :--- | :--- |
 | [app/server](app/server) | Node.js 服务端、鉴权与限流、轻量代理、NAS 原生下载管理、多源 TLS/SNI、ACME (DNS-01) 与存储模块 |
-| [app/www](app/www) | Edge Fluent 2 前端界面、Scramjet Service Worker 与交互逻辑 |
+| [app/www](app/www) | Fluent 2 前端界面、Scramjet Service Worker 与交互逻辑 |
 | [app/ui](app/ui) | fnOS 桌面入口配置与应用图标 |
 | [cmd](cmd) / [config](config) / [wizard](wizard) | fnOS 生命周期脚本、共享/权限声明与安装配置向导 |
 | [scripts](scripts) | 图标生成、更新日志提取与版本管理脚本 |
