@@ -212,10 +212,15 @@ const DEFAULT_SETTINGS = {
     allowPrivateNetworkProxy: false,
     autoSleepMinutes: 0,
     downloadMode: 'nas',
-    downloadTargetId: 'default'
+    downloadTargetId: 'default',
+    tabLayout: 'horizontal',
+    verticalTabsCollapsed: false,
+    preferredKernel: 'scramjet'
 };
 
 const VALID_DOWNLOAD_MODES = new Set(['nas', 'browser']);
+const VALID_TAB_LAYOUTS = new Set(['horizontal', 'vertical']);
+const VALID_PREFERRED_KERNELS = new Set(['scramjet', 'lite']);
 let activeDownloadMode = 'nas';
 let activeDownloadTargetId = 'default';
 
@@ -1241,6 +1246,15 @@ async function handleApi(req, res, pathname, parsedUrl) {
                 if (!VALID_DOWNLOAD_MODES.has(patch.downloadMode)) {
                     return sendJson(res, 400, { error: 'downloadMode must be nas or browser' });
                 }
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'tabLayout') && !VALID_TAB_LAYOUTS.has(patch.tabLayout)) {
+                return sendJson(res, 400, { error: 'tabLayout must be horizontal or vertical' });
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'verticalTabsCollapsed') && typeof patch.verticalTabsCollapsed !== 'boolean') {
+                return sendJson(res, 400, { error: 'verticalTabsCollapsed must be a boolean' });
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'preferredKernel') && !VALID_PREFERRED_KERNELS.has(patch.preferredKernel)) {
+                return sendJson(res, 400, { error: 'preferredKernel must be scramjet or lite' });
             }
             if (Object.prototype.hasOwnProperty.call(patch, 'downloadTargetId')) {
                 if (typeof patch.downloadTargetId !== 'string' || !downloadManager.isValidTargetId(patch.downloadTargetId)) {

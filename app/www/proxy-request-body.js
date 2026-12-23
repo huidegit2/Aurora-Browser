@@ -1,7 +1,8 @@
 'use strict';
 
 // Service Worker 与页面侧 Epoxy 共用同一上限，与服务端代理的请求体限制一致。
-const MAX_PROXY_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
+// 使用 var 确保在慢速网络触发脚本重试加载时保持幂等，不抛出重复声明 SyntaxError。
+var MAX_PROXY_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 
 function checkProxyBodySize(bytes, maxBytes = MAX_PROXY_REQUEST_BODY_BYTES) {
   if (!Number.isSafeInteger(bytes) || bytes < 0) {

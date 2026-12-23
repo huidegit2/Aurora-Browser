@@ -1,5 +1,7 @@
 app/runtime/
+app/vendor/
 app/server/node_modules/
+app/server-rs/target/
 dist/
 *.fpk
 __pycache__/

@@ -1,20 +1,19 @@
 #!/bin/bash
 #
-# Build one fnOS .fpk target:
+# Build one fnOS .fpk target (Rust native musl binary by default):
 #   ./build.sh arm    -> dist/com.aurora.app-arm64.fpk
 #   ./build.sh x86    -> dist/com.aurora.app-x86_64.fpk
 #
-# Overrides: NODE_VERSION, VERSION, FNPACK_BIN, FNPACK_VERSION.
+# Overrides: VERSION, FNPACK_BIN, FNPACK_VERSION, RUST_BIN_PATH, CARGO_TARGET_DIR.
 set -euo pipefail
 
 ARCH="${1:-${ARCH:-arm}}"
 case "$ARCH" in
-    arm|arm64)        NODE_ARCH=arm64; PLATFORM=arm; OUT_SUFFIX=arm64 ;;
-    x86|x86_64|amd64) NODE_ARCH=x64;   PLATFORM=x86; OUT_SUFFIX=x86_64 ;;
+    arm|arm64)        RUST_TARGET=aarch64-unknown-linux-musl; PLATFORM=arm; OUT_SUFFIX=arm64 ;;
+    x86|x86_64|amd64) RUST_TARGET=x86_64-unknown-linux-musl;  PLATFORM=x86; OUT_SUFFIX=x86_64 ;;
     *) echo "Usage: $0 {arm|x86}" >&2; exit 1 ;;
 esac
 
-NODE_VERSION="${NODE_VERSION:-v20.18.0}"
 FNPACK_VERSION="${FNPACK_VERSION:-1.3.4}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
@@ -22,38 +21,40 @@ cd "$ROOT"
 VERSION="${VERSION:-$(awk -F= '$1 ~ /^version[[:space:]]*$/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' manifest)}"
 [ -n "$VERSION" ] || { echo "无法从 manifest 读取 version" >&2; exit 1; }
 
-echo "==> [1/6] 生成并校验图标 (${ARCH})..."
-if command -v python3 >/dev/null 2>&1; then
+echo "==> [1/6] 校验图标与打包必需项 (${ARCH})..."
+if command -v python3 >/dev/null 2>&1 && [ -f scripts/generate_icons.py ]; then
     python3 scripts/generate_icons.py
 fi
 for icon in ICON.PNG ICON_256.PNG app/ui/images/icon_64.png app/ui/images/icon_256.png; do
     [ -f "$icon" ] || { echo "缺少必需图标: $icon" >&2; exit 1; }
 done
-for required in manifest config/privilege config/resource app cmd; do
+for required in manifest config/privilege config/resource app/www app/ui app/server-rs cmd; do
     [ -e "$required" ] || { echo "缺少打包必需项: $required" >&2; exit 1; }
 done
 
-echo "==> [2/6] 准备 ${NODE_ARCH} 独立 Node.js 运行时..."
-RUNTIME_DIR="$ROOT/app/runtime"
-mkdir -p "$RUNTIME_DIR"
-NODE_BIN="$RUNTIME_DIR/node-${NODE_ARCH}"
-if [ ! -x "$NODE_BIN" ]; then
-    TMP_DIR="$(mktemp -d)"
-    trap 'rm -rf "$TMP_DIR"' EXIT
-    curl -fSL "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" \
-        -o "$TMP_DIR/node.tar.xz"
-    tar -xJf "$TMP_DIR/node.tar.xz" -C "$TMP_DIR"
-    cp "$TMP_DIR/node-${NODE_VERSION}-linux-${NODE_ARCH}/bin/node" "$NODE_BIN"
-    chmod +x "$NODE_BIN"
-    rm -rf "$TMP_DIR"
-    trap - EXIT
+echo "==> [2/6] 编译 Rust 原生静态二进制 (${RUST_TARGET})..."
+RUST_BIN="${RUST_BIN_PATH:-}"
+if [ -z "$RUST_BIN" ]; then
+    CARGO_DIR="${CARGO_TARGET_DIR:-$ROOT/app/server-rs/target}"
+    if command -v cargo-zigbuild >/dev/null 2>&1; then
+        (cd "$ROOT/app/server-rs" && CARGO_TARGET_DIR="$CARGO_DIR" cargo zigbuild --release --target "$RUST_TARGET")
+    else
+        (cd "$ROOT/app/server-rs" && CARGO_TARGET_DIR="$CARGO_DIR" cargo build --release --target "$RUST_TARGET")
+    fi
+    RUST_BIN="$CARGO_DIR/$RUST_TARGET/release/aurora-server"
 fi
+[ -x "$RUST_BIN" ] || { echo "未找到已编译的 Rust 二进制: $RUST_BIN" >&2; exit 1; }
+echo "    二进制就绪: $RUST_BIN ($(du -h "$RUST_BIN" | awk '{print $1}'))"
 
-echo "==> [3/6] 安装服务端生产依赖 (跳过 native optional 包以保证跨架构)..."
-if command -v npm >/dev/null 2>&1; then
-    (cd app/server && npm ci --omit=dev --omit=optional --no-bin-links --ignore-scripts)
-else
-    echo "警告: 当前环境无 npm，包内将不含 Scramjet 依赖，运行时会回退到轻量内核。"
+echo "==> [3/6] 准备精简前端 Scramjet / Epoxy 静态资源..."
+NM="$ROOT/app/server/node_modules/@mercuryworkshop"
+if [ ! -f "$NM/scramjet/dist/scramjet.js" ] || [ ! -f "$NM/epoxy-transport/dist/index.mjs" ]; then
+    if command -v npm >/dev/null 2>&1; then
+        (cd "$ROOT/app/server" && npm ci --omit=dev --omit=optional --no-bin-links --ignore-scripts)
+    else
+        echo "缺少 Scramjet 前端资源且当前环境无 npm" >&2
+        exit 1
+    fi
 fi
 
 echo "==> [4/6] 准备 fnpack (按构建主机架构，与目标架构无关)..."
@@ -76,19 +77,23 @@ fi
 echo "==> [5/6] 隔离目录打包 (platform=${PLATFORM}, version=${VERSION})..."
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
-cp -a manifest ICON.PNG ICON_256.PNG app cmd config wizard "$STAGE_DIR/"
-mkdir -p "$STAGE_DIR/app/runtime"
-# Ship exactly one Node binary: drop the download-cache node-<arch> files
-# (and any stale runtime left by a previous arch build in this workspace)
-# so the same binary never lands in the package twice.
-rm -f "$STAGE_DIR"/app/runtime/node "$STAGE_DIR"/app/runtime/node-*
-cp "$NODE_BIN" "$STAGE_DIR/app/runtime/node"
-chmod +x "$STAGE_DIR"/cmd/* "$STAGE_DIR/app/runtime/node"
-if [ -d "$STAGE_DIR/app/server/node_modules" ]; then
-    find "$STAGE_DIR/app/server/node_modules" -type d -name '.bin' -prune -exec rm -rf {} + 2>/dev/null || true
-    find "$STAGE_DIR/app/server/node_modules" -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' -o -iname 'README*' -o -iname 'CHANGELOG*' \) -delete 2>/dev/null || true
-    rm -rf "$STAGE_DIR/app/server/node_modules/@mercuryworkshop/epoxy-tls/minimal" 2>/dev/null || true
-fi
+mkdir -p "$STAGE_DIR/app/runtime" "$STAGE_DIR/app/vendor/scramjet" "$STAGE_DIR/app/vendor/controller" "$STAGE_DIR/app/vendor/utils" "$STAGE_DIR/app/vendor/epoxy"
+
+cp -a manifest ICON.PNG ICON_256.PNG cmd config wizard "$STAGE_DIR/"
+cp -a app/www app/ui "$STAGE_DIR/app/"
+[ -f LICENSE ] && install -m 644 LICENSE "$STAGE_DIR/app/LICENSE"
+install -m 755 "$RUST_BIN" "$STAGE_DIR/app/runtime/aurora-server"
+
+# Copy ONLY the 7 static client files required by Scramjet/Epoxy (zero Node.js runtime or node_modules).
+cp "$NM/scramjet/dist/scramjet.js" "$NM/scramjet/dist/scramjet.wasm" "$STAGE_DIR/app/vendor/scramjet/"
+cp "$NM/scramjet-controller/dist/controller.api.js" "$NM/scramjet-controller/dist/controller.inject.js" "$NM/scramjet-controller/dist/controller.sw.js" "$STAGE_DIR/app/vendor/controller/"
+cp "$NM/scramjet-utils/dist/scramjet-utils.js" "$STAGE_DIR/app/vendor/utils/"
+cp "$NM/epoxy-transport/dist/index.mjs" "$STAGE_DIR/app/vendor/epoxy/"
+
+# Normalize LF and executable bits on lifecycle scripts.
+sed -i 's/\r$//' "$STAGE_DIR/manifest" "$STAGE_DIR"/cmd/* "$STAGE_DIR"/config/* "$STAGE_DIR"/wizard/*
+chmod +x "$STAGE_DIR"/cmd/* "$STAGE_DIR/app/runtime/aurora-server"
+
 # fnOS installer fails with code 10234 (acl_get_file) if app.tgz contains dangling/relative symlinks.
 find "$STAGE_DIR/app" -type l -delete 2>/dev/null || true
 if [ -n "$(find "$STAGE_DIR/app" -type l -print -quit 2>/dev/null)" ]; then
@@ -123,4 +128,4 @@ cp "$FPK_OUT" "dist/com.aurora.app-${OUT_SUFFIX}.fpk"
 rm -rf "$STAGE_DIR"
 trap - EXIT
 
-echo "构建完成: dist/com.aurora.app-${OUT_SUFFIX}.fpk"
+echo "构建完成: dist/com.aurora.app-${OUT_SUFFIX}.fpk ($(du -h "dist/com.aurora.app-${OUT_SUFFIX}.fpk" | awk '{print $1}'))"

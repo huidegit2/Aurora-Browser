@@ -57,13 +57,17 @@ start_app() {
         rm -f "$PID_FILE" 2>/dev/null || true
     fi
 
-    local NODE_BIN=""
-    if [ -x "$APP_DIR/runtime/node" ]; then
-        NODE_BIN="$APP_DIR/runtime/node"
+    local SERVER_BIN=""
+    local USE_RUST=0
+    if [ -x "$APP_DIR/runtime/aurora-server" ]; then
+        SERVER_BIN="$APP_DIR/runtime/aurora-server"
+        USE_RUST=1
+    elif [ -x "$APP_DIR/runtime/node" ]; then
+        SERVER_BIN="$APP_DIR/runtime/node"
     elif command -v node >/dev/null 2>&1; then
-        NODE_BIN="$(command -v node)"
+        SERVER_BIN="$(command -v node)"
     else
-        fail_with_reason "未找到 Node.js 运行时，应用启动失败"
+        fail_with_reason "未找到极光浏览器服务端程序，应用启动失败"
     fi
 
     mkdir -p "$VAR_DIR/sessions" 2>/dev/null || true
@@ -77,17 +81,31 @@ start_app() {
         fi
     fi
 
-    echo "[fn-browser] Starting with Node: $NODE_BIN (HTTP: $PORT, HTTPS: $HTTPS_PORT)" >> "$LOG_FILE" 2>/dev/null || true
-    PORT="$PORT" \
-    HTTPS_PORT="$HTTPS_PORT" \
-    DATA_DIR="$DATA_DIR" \
-    TRIM_DATA_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}" \
-    TRIM_DATA_ACCESSIBLE_PATHS="${TRIM_DATA_ACCESSIBLE_PATHS:-}" \
-    CACHE_DIR="$VAR_DIR/sessions" \
-    WWW_DIR="$APP_DIR/www" \
-    AUTH_TOKEN="${AUTH_TOKEN:-}" \
-    NODE_ENV=production \
-    nohup "$NODE_BIN" "$APP_DIR/server/index.js" >> "$LOG_FILE" 2>&1 < /dev/null &
+    if [ "$USE_RUST" -eq 1 ]; then
+        echo "[fn-browser] Starting Rust server: $SERVER_BIN (HTTP: $PORT, HTTPS: $HTTPS_PORT)" >> "$LOG_FILE" 2>/dev/null || true
+        PORT="$PORT" \
+        HTTPS_PORT="$HTTPS_PORT" \
+        DATA_DIR="$DATA_DIR" \
+        TRIM_DATA_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}" \
+        TRIM_DATA_ACCESSIBLE_PATHS="${TRIM_DATA_ACCESSIBLE_PATHS:-}" \
+        CACHE_DIR="$VAR_DIR/sessions" \
+        WWW_DIR="$APP_DIR/www" \
+        VENDOR_DIR="$APP_DIR/vendor" \
+        AUTH_TOKEN="${AUTH_TOKEN:-}" \
+        nohup "$SERVER_BIN" >> "$LOG_FILE" 2>&1 < /dev/null &
+    else
+        echo "[fn-browser] Starting with Node: $SERVER_BIN (HTTP: $PORT, HTTPS: $HTTPS_PORT)" >> "$LOG_FILE" 2>/dev/null || true
+        PORT="$PORT" \
+        HTTPS_PORT="$HTTPS_PORT" \
+        DATA_DIR="$DATA_DIR" \
+        TRIM_DATA_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}" \
+        TRIM_DATA_ACCESSIBLE_PATHS="${TRIM_DATA_ACCESSIBLE_PATHS:-}" \
+        CACHE_DIR="$VAR_DIR/sessions" \
+        WWW_DIR="$APP_DIR/www" \
+        AUTH_TOKEN="${AUTH_TOKEN:-}" \
+        NODE_ENV=production \
+        nohup "$SERVER_BIN" "$APP_DIR/server/index.js" >> "$LOG_FILE" 2>&1 < /dev/null &
+    fi
 
     local pid=$!
     echo "$pid" > "$PID_FILE" 2>/dev/null || true
@@ -127,6 +145,7 @@ stop_app() {
         fi
         rm -f "$PID_FILE" 2>/dev/null || true
     else
+        pkill -f "com[.]aurora[.]app/target/runtime/aurora-server" 2>/dev/null || true
         pkill -f "fn-browser.*server/index.js" 2>/dev/null || true
         echo "fn-browser stopped (no PID file)"
     fi

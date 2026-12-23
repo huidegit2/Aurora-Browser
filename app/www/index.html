@@ -4,6 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>极光浏览器</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <style>
   :root {
     color-scheme: light;
@@ -544,24 +547,38 @@
     color: var(--text-primary);
   }
 
-  /* HTTP 模式引导条 */
+  /* HTTP / CA 证书与 Scramjet 提醒条 */
   .https-prompt-bar {
     display: none;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 6px 14px;
+    padding: 7px 14px;
     background: var(--accent-soft);
     border-bottom: 1px solid var(--chrome-edge);
     font-size: 12px;
+    line-height: 1.45;
     color: var(--text-primary);
     flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .https-prompt-bar.warn {
+    background: rgba(245, 158, 11, 0.14);
+    border-bottom-color: rgba(245, 158, 11, 0.32);
+  }
+  .https-prompt-text {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 320px;
+    min-width: 0;
   }
   .https-prompt-actions {
     display: flex;
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+    flex-wrap: wrap;
   }
   .https-prompt-btn {
     padding: 4px 10px;
@@ -569,8 +586,10 @@
     background: var(--accent);
     color: var(--accent-fg);
     text-decoration: none;
+    border: none;
     font-size: 11.5px;
     font-weight: 500;
+    cursor: pointer;
     white-space: nowrap;
   }
   .https-prompt-btn-sub {
@@ -579,9 +598,287 @@
     border: 1px solid var(--border-color);
     background: var(--bg-card-solid);
     color: var(--text-primary);
+    text-decoration: none;
     font-size: 11.5px;
     cursor: pointer;
     white-space: nowrap;
+  }
+  .https-prompt-btn-sub:hover {
+    background: var(--bg-tab-hover);
+  }
+  .auth-ca-tip {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    border: 1px solid var(--chrome-edge);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .auth-ca-tip strong {
+    color: var(--text-primary);
+  }
+
+  /* 左侧垂直标签栏（Fluent 2 风格，可一键折叠为图标窄轨） */
+  body.vertical-tabs .tab-strip {
+    display: none;
+  }
+  body.vertical-tabs #verticalTabsBtn {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .vtabs-sidebar {
+    display: none;
+    flex-direction: column;
+    width: 228px;
+    flex-shrink: 0;
+    background: var(--bg-frame);
+    border-right: 1px solid var(--chrome-edge);
+    min-height: 0;
+    user-select: none;
+    transition: width 160ms var(--ease-out);
+    z-index: 6;
+  }
+  body.vertical-tabs .vtabs-sidebar {
+    display: flex;
+  }
+  .vtabs-sidebar.collapsed {
+    width: 52px;
+  }
+  .vtabs-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 8px 6px 12px;
+    border-bottom: 1px solid var(--chrome-edge);
+    flex-shrink: 0;
+  }
+  .vtabs-sidebar.collapsed .vtabs-head {
+    padding: 8px 6px 6px;
+    justify-content: center;
+  }
+  .vtabs-head-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .vtabs-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--bg-tab-hover);
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+  .vtabs-head-spacer {
+    flex: 1;
+  }
+  .vtabs-sidebar.collapsed .vtabs-head-title,
+  .vtabs-sidebar.collapsed .vtabs-count,
+  .vtabs-sidebar.collapsed .vtabs-head-spacer,
+  .vtabs-sidebar.collapsed #vtabsToHorizBtn {
+    display: none;
+  }
+  .vtabs-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 110ms ease, color 110ms ease;
+  }
+  .vtabs-icon-btn:hover {
+    background: var(--bg-tab-hover);
+    color: var(--text-primary);
+  }
+  .vtabs-pinned {
+    display: none;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--chrome-edge);
+    flex-shrink: 0;
+  }
+  .vtabs-pinned.has-items {
+    display: flex;
+  }
+  .vtabs-sidebar.collapsed .vtabs-pinned {
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 4px;
+  }
+  .vtabs-list {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+  }
+  .vtabs-sidebar.collapsed .vtabs-list {
+    align-items: center;
+    padding: 6px 4px;
+  }
+  .vtab-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 34px;
+    padding: 0 6px 0 10px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+    transition: background-color 110ms ease, color 110ms ease;
+  }
+  .vtab-item:hover {
+    background: var(--bg-tab-hover);
+    color: var(--text-primary);
+  }
+  .vtab-item.active {
+    background: var(--bg-tab-active);
+    color: var(--text-primary);
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .vtab-item.active::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 7px;
+    bottom: 7px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .vtab-item.pinned-tile {
+    width: 36px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .vtab-item.pinned-tile .tab-title,
+  .vtab-item.pinned-tile .tab-sleep-btn,
+  .vtab-item.pinned-tile .tab-close {
+    display: none;
+  }
+  .vtabs-sidebar.collapsed .vtab-item {
+    width: 38px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .vtabs-sidebar.collapsed .vtab-item .tab-title,
+  .vtabs-sidebar.collapsed .vtab-item .tab-sleep-btn,
+  .vtabs-sidebar.collapsed .vtab-item .tab-close {
+    display: none;
+  }
+  .vtab-item .tab-close {
+    opacity: 0;
+    transition: opacity 110ms ease, background-color 110ms ease;
+  }
+  .vtab-item:hover .tab-close,
+  .vtab-item.active .tab-close {
+    opacity: 1;
+  }
+  .vtab-item.dragging {
+    opacity: 0.45;
+  }
+  .vtab-item.drop-before {
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+  .vtab-item.drop-after {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .vtabs-foot {
+    padding: 6px;
+    border-top: 1px solid var(--chrome-edge);
+    flex-shrink: 0;
+  }
+  .vtabs-new-btn {
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background-color 110ms ease, color 110ms ease;
+  }
+  .vtabs-new-btn:hover {
+    background: var(--bg-tab-hover);
+    color: var(--text-primary);
+  }
+  .vtabs-new-btn .vtabs-new-key {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .vtabs-sidebar.collapsed .vtabs-new-btn {
+    padding: 0;
+    justify-content: center;
+  }
+  .vtabs-sidebar.collapsed .vtabs-new-btn span {
+    display: none;
+  }
+  body.vertical-tabs .status-bar {
+    left: 240px;
+    max-width: min(520px, calc(100vw - 252px));
+  }
+  body.vertical-tabs.vertical-tabs-collapsed .status-bar {
+    left: 64px;
+    max-width: min(520px, calc(100vw - 76px));
+  }
+  @media (max-width: 760px) and (hover: none) and (pointer: coarse) {
+    body.vertical-tabs .vtabs-sidebar,
+    #verticalTabsBtn {
+      display: none !important;
+    }
+    body.vertical-tabs .tab-strip {
+      display: flex !important;
+    }
+    body.vertical-tabs .status-bar,
+    body.vertical-tabs.vertical-tabs-collapsed .status-bar {
+      left: 10px;
+      max-width: calc(100vw - 20px);
+    }
+  }
+
+  /* MCP 智能体配置卡片 */
+  .mcp-code-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--bg-field);
+    border: 1px solid var(--border-color);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--text-primary);
+    word-break: break-all;
   }
   .https-prompt-close {
     width: 24px;
@@ -1600,6 +1897,15 @@
     color: var(--text-muted);
     font-size: 11.5px;
   }
+  .menu-item .menu-key.is-on {
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .settings-group.is-highlight {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    transition: outline-color 420ms ease;
+  }
   .menu-item .menu-check {
     margin-left: auto;
     color: var(--accent);
@@ -1663,7 +1969,7 @@
     box-shadow: none;
     font-size: 11.5px;
     color: var(--text-muted);
-    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease, opacity 160ms ease, transform 160ms var(--ease-out);
+    transition: left 160ms var(--ease-out), background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, color 140ms ease, opacity 160ms ease, transform 160ms var(--ease-out);
   }
   .status-bar:hover,
   .status-bar.is-loading,
@@ -3920,6 +4226,9 @@
   <!-- Safari Compact 极简合一顶栏（移动端自动分流为顶部标签带 + 底部拇指胶囊栏） -->
   <header class="safari-chrome" id="safariChrome">
     <div class="chrome-nav-left">
+      <button class="nav-btn" id="verticalTabsBtn" title="开启垂直标签页" aria-label="切换垂直标签页" aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
       <button class="nav-btn" id="backBtn" title="后退 (Alt+←)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
       </button>
@@ -3990,11 +4299,13 @@
   </header>
   <div class="mobile-dock-bg" aria-hidden="true"></div>
 
-  <!-- HTTP 模式引导条（仅非安全上下文且 HTTPS 可用时显示） -->
+  <!-- HTTP / CA 证书与 Scramjet 启用引导条 -->
   <div id="httpsPromptBar" class="https-prompt-bar">
-    <span>当前通过 HTTP 访问（已启用轻量内核）。若需 Scramjet内核，请使用系统浏览器 + 根证书打开 HTTPS，或通过 FN Connect / 正式域名访问（飞牛 App 内网内置页面不支持自签名证书）。</span>
+    <span class="https-prompt-text" id="httpsPromptMsg">要自动启用 <b>Scramjet内核</b>，需先下载并信任本机 CA 证书（或在设置中配置正规域名证书）并通过 HTTPS 打开。</span>
     <span class="https-prompt-actions">
+      <a id="httpsPromptCaLink" class="https-prompt-btn-sub" href="/aurora-ca.crt" download>下载 CA 证书</a>
       <button type="button" class="https-prompt-btn-sub" id="httpsPromptSettingsBtn">证书设置</button>
+      <button type="button" class="https-prompt-btn" id="httpsPromptRetryBtn" style="display:none;">重试启用</button>
       <a id="httpsPromptLink" class="https-prompt-btn" href="#" target="_blank" rel="noopener">HTTPS 打开</a>
       <button type="button" id="httpsPromptClose" class="https-prompt-close" title="关闭">×</button>
     </span>
@@ -4008,6 +4319,30 @@
 
   <!-- 内容区 -->
   <div class="content-row">
+    <!-- 左侧垂直标签栏 -->
+    <aside class="vtabs-sidebar" id="verticalTabsSidebar" aria-label="垂直标签栏">
+      <div class="vtabs-head">
+        <span class="vtabs-head-title">标签页</span>
+        <span class="vtabs-count" id="vtabsCount">1</span>
+        <span class="vtabs-head-spacer"></span>
+        <button class="vtabs-icon-btn" id="vtabsToHorizBtn" type="button" title="切换为顶部横向标签栏" aria-label="切换为顶部横向标签栏">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+        </button>
+        <button class="vtabs-icon-btn" id="vtabsCollapseBtn" type="button" title="折叠 / 展开垂直标签栏" aria-label="折叠或展开垂直标签栏">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+      </div>
+      <div class="vtabs-pinned" id="vtabsPinned"></div>
+      <div class="vtabs-list" id="vtabsList"></div>
+      <div class="vtabs-foot">
+        <button class="vtabs-new-btn" id="vtabsNewTabBtn" type="button" title="新建标签页 (Ctrl+T)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <span>新建标签页</span>
+          <span class="vtabs-new-key">Ctrl+T</span>
+        </button>
+      </div>
+    </aside>
+
     <div class="viewport-container" id="viewportContainer"></div>
 
     <!-- 侧边栏 -->
@@ -4103,6 +4438,7 @@
     <button class="menu-item" data-action="bookmarks-panel"><span>收藏夹</span></button>
     <button class="menu-item" data-action="downloads"><span>下载</span><span class="menu-key">Ctrl+J</span></button>
     <button class="menu-item" data-action="toggle-bmbar"><span>显示收藏栏</span><span class="menu-check" id="bmbarCheck">✓</span></button>
+    <button class="menu-item" data-action="toggle-vertical-tabs"><span>垂直标签页</span><span class="menu-check" id="vtabsCheck" style="visibility:hidden;">✓</span></button>
     <div class="menu-sep"></div>
     <div class="menu-zoom-row">
       <button class="zoom-btn" data-action="zoom-out" title="缩小">−</button>
@@ -4117,6 +4453,7 @@
     <div class="menu-sep"></div>
     <button class="menu-item" data-action="theme"><span>切换深浅色主题</span></button>
     <button class="menu-item" data-action="diagnostics"><span>连接自检</span></button>
+    <button class="menu-item" data-action="open-mcp" id="menuMcpBtn"><span>MCP 智能体调用</span><span class="menu-key" id="menuMcpStatus">›</span></button>
     <div class="menu-sep"></div>
     <button class="menu-item" data-action="open-settings"><span>设置</span><span class="menu-key">›</span></button>
     <div class="menu-sep"></div>
@@ -4249,7 +4586,29 @@
           </div>
 
           <div class="settings-group">
+            <div class="settings-group-title">代理内核</div>
+            <div class="settings-row">
+              <span class="settings-label">默认代理内核</span>
+              <div class="segmented-control" id="preferredKernelSegmented" role="radiogroup" aria-label="默认代理内核">
+                <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-kernel-pref="scramjet">自动 Scramjet内核</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-kernel-pref="lite">轻量直连内核</button>
+              </div>
+            </div>
+            <div class="wallpaper-sub" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;">
+              <div class="https-note" id="preferredKernelHint" style="flex:1;min-width:200px;">开启后，在受信任 HTTPS 环境下每次打开将自动启用 Scramjet内核（首次使用需安装本机 CA 证书或配置正规域名证书）。</div>
+              <button type="button" class="btn" id="kernelGotoCertBtn">证书配置</button>
+            </div>
+          </div>
+
+          <div class="settings-group">
             <div class="settings-group-title">标签页与会话</div>
+            <div class="settings-row">
+              <span class="settings-label">标签栏布局</span>
+              <div class="segmented-control" id="tabLayoutSegmented" role="radiogroup" aria-label="标签栏布局">
+                <button type="button" class="seg-btn active" role="radio" aria-checked="true" data-tab-layout="horizontal">顶部横向</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-tab-layout="vertical">左侧垂直</button>
+              </div>
+            </div>
             <div class="settings-row">
               <span class="settings-label">启动时恢复上次打开的标签页</span>
               <button type="button" class="btn" id="restoreSessionToggle" role="switch" aria-checked="true">已开启</button>
@@ -4568,6 +4927,30 @@
               </div>
             </div>
           </div>
+
+          <!-- MCP 智能体调用（Streamable HTTP） -->
+          <div class="settings-group" id="mcpSettingsGroup">
+            <div class="settings-group-title">MCP 智能体调用（Streamable HTTP）</div>
+            <div class="settings-row">
+              <span class="settings-label">启用 MCP Server 接口（供外部 AI 智能体调用）</span>
+              <button type="button" class="btn" id="mcpEnableToggle" role="switch" aria-checked="false">已关闭</button>
+            </div>
+            <div id="mcpConfigDetails" style="display:none;flex-direction:column;gap:8px;margin-top:6px;">
+              <div class="mcp-code-row">
+                <span style="color:var(--text-muted);font-family:inherit;">接入地址：</span>
+                <span id="mcpEndpointPreview"></span>
+              </div>
+              <div class="mcp-code-row">
+                <span style="color:var(--text-muted);font-family:inherit;">Bearer 密钥：</span>
+                <span id="mcpTokenPreview"></span>
+              </div>
+              <div class="tls-actions">
+                <button type="button" class="btn btn-primary" id="mcpCopyJsonBtn">复制 MCP 配置 JSON</button>
+                <button type="button" class="btn" id="mcpRotateTokenBtn">重置密钥</button>
+              </div>
+            </div>
+            <div class="https-note" id="mcpStatusNote">默认关闭。开启后，Antigravity / Claude / Cursor / Dify 等支持 Streamable HTTP 的 AI 客户端可通过独立 Bearer 密钥调用极光浏览器（支持网页抓取、书签与历史检索、以及直链下载到飞牛共享文件夹；严格遵循内网访问开关与授权目录白名单）。</div>
+          </div>
         </div>
       </div>
       </div>
@@ -4585,6 +4968,9 @@
       </div>
       <div class="modal-body">
         <div class="lock-desc" id="authLockDesc">请输入访问密码以继续使用网页代理、书签与历史记录。</div>
+        <div class="auth-ca-tip" id="authLockCaTip" style="display:none;">
+          <strong>提示：</strong>如需自动启用 <b>Scramjet内核</b>，设置密码进入后请前往「设置 → 安全与证书」下载并安装本机 <b>CA 证书</b>（或配置正规域名证书）。
+        </div>
         <input type="password" class="auth-lock-input" id="authLockInput" placeholder="输入访问密码..." autocomplete="current-password" />
         <input type="password" class="auth-lock-input" id="authLockConfirmInput" placeholder="再次输入访问密码以确认..." autocomplete="new-password" style="display:none;" />
         <div class="fs-err" id="authLockErr" role="alert"></div>
@@ -4835,7 +5221,10 @@ const state = {
     autoSleepMinutes: 0,
     showBookmarksBar: true,
     downloadMode: 'nas',
-    downloadTargetId: 'default'
+    downloadTargetId: 'default',
+    tabLayout: 'horizontal',
+    verticalTabsCollapsed: false,
+    preferredKernel: 'scramjet'
   },
   settingsRevision: {},
   preferenceWrites: new Map(),
@@ -4846,7 +5235,7 @@ const state = {
   privateNetworkProxy: false,
   privateNetworkProxyLocked: false,
   ui: { sidebarOpen: false, sidebarPanel: 'history', downloadsOpen: false, dialog: null, dialogOpener: null },
-  sj: { ready: false, controller: null, bootPromise: null, attempt: 0, keepaliveTimer: null },
+  sj: { ready: false, controller: null, bootPromise: null, attempt: 0, keepaliveTimer: null, autoRetried: false },
   startup: { authenticated: false, issues: {}, promise: null, navigationReady: null },
   https: { enabled: false, port: 18921, mode: 'ca' }
 };
@@ -4980,6 +5369,7 @@ function isIntranetUrl(targetUrl) {
 }
 
 function canUseScramjet(targetUrl) {
+  if (state.settings.preferredKernel === 'lite') return false;
   if (!state.sj.ready || !state.sj.controller) return false;
   // 内网目标只有在服务端显式启用局域网代理后才进入代理路径。
   if (isIntranetUrl(targetUrl)) return state.privateNetworkProxy && /^http:\/\//i.test(targetUrl);
@@ -5004,6 +5394,71 @@ function updateEngineBadge() {
   const badge = document.getElementById('engineBadge');
   if (badge) badge.textContent = kernelLabelForActiveTab();
   updateMenuEngineInfo();
+  if (typeof syncPreferredKernelControls === 'function') syncPreferredKernelControls();
+}
+
+function getPlatformCaDownloadPath() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  return /iPhone|iPad|iPod/i.test(ua) ? '/aurora-ca.mobileconfig' : '/aurora-ca.crt';
+}
+
+function updateScramjetPromptBanner() {
+  const bar = document.getElementById('httpsPromptBar');
+  if (!bar) return;
+  const msgEl = document.getElementById('httpsPromptMsg');
+  const caLink = document.getElementById('httpsPromptCaLink');
+  const settingsBtn = document.getElementById('httpsPromptSettingsBtn');
+  const retryBtn = document.getElementById('httpsPromptRetryBtn');
+  const httpsLink = document.getElementById('httpsPromptLink');
+  const closeBtn = document.getElementById('httpsPromptClose');
+
+  if (caLink) caLink.href = getPlatformCaDownloadPath();
+  if (closeBtn) closeBtn.onclick = () => {
+    bar.dataset.dismissed = '1';
+    bar.style.display = 'none';
+  };
+  if (settingsBtn) settingsBtn.onclick = () => openSettingsModal('security');
+  if (retryBtn) retryBtn.onclick = () => {
+    bar.dataset.dismissed = '';
+    bootScramjet();
+  };
+
+  if (state.sj.ready || state.settings.preferredKernel === 'lite') {
+    bar.style.display = 'none';
+    bar.classList.remove('warn');
+    return;
+  }
+  if (bar.dataset.dismissed === '1') return;
+
+  if (!window.isSecureContext && state.https.enabled) {
+    bar.classList.remove('warn');
+    if (msgEl) {
+      msgEl.innerHTML = '当前为 HTTP 访问（已启用轻量内核）。<strong>要想自动开启 Scramjet内核，请先下载安装本机 CA 证书</strong>（或配置正规域名证书），再通过 HTTPS 入口打开。';
+    }
+    if (httpsLink) {
+      httpsLink.href = httpsShellUrl();
+      httpsLink.style.display = '';
+    }
+    if (retryBtn) retryBtn.style.display = 'none';
+    bar.style.display = 'flex';
+    return;
+  }
+
+  if (window.isSecureContext && state.engineMode === 'scramjet' && state.sj.lastError) {
+    const isCertErr = /ssl|certificate|cert|证书/i.test(state.sj.lastError);
+    bar.classList.add('warn');
+    if (msgEl) {
+      msgEl.innerHTML = isCertErr
+        ? '<strong>Scramjet内核未能自动启动：浏览器尚未信任当前 HTTPS 证书。</strong>请先下载并安装本机 CA 证书（或在「安全与证书」配置正规域名证书），信任后刷新即可每次自动启用。'
+        : `<strong>Scramjet内核暂未就绪：</strong>${escapeHtml(state.sj.lastError)}`;
+    }
+    if (httpsLink) httpsLink.style.display = 'none';
+    if (retryBtn) retryBtn.style.display = '';
+    bar.style.display = 'flex';
+    return;
+  }
+
+  bar.style.display = 'none';
 }
 
 const scriptLoads = new Map();
@@ -5413,6 +5868,7 @@ async function bootScramjet() {
     state.sj.controller = pendingController;
     state.sj.ready = true;
     state.sj.lastError = '';
+    state.sj.autoRetried = false;
 
     // 重试不会重复注册保活定时器。
     if (!state.sj.keepaliveTimer) {
@@ -5424,6 +5880,7 @@ async function bootScramjet() {
     }
     setStartupIssue('kernel', '');
     updateEngineBadge();
+    if (typeof updateScramjetPromptBanner === 'function') updateScramjetPromptBanner();
     console.log('[fn-browser] Scramjet 内核已就绪');
     return true;
   })(), 12000, 'Scramjet 启动超时').catch((err) => {
@@ -5432,17 +5889,30 @@ async function bootScramjet() {
       state.sj.ready = false;
       state.sj.controller = null;
       const rawErr = String(err && (err.message || err) || '');
-      state.sj.lastError = /ssl|certificate|cert/i.test(rawErr)
-        ? '浏览器因 SSL 证书未受信任拒绝注册 Service Worker（请配置正规域名证书或信任本机 CA）'
-        : /service worker|serviceworker/i.test(rawErr) && /unsupported|不支持/i.test(rawErr)
+      const isSslErr = /ssl|certificate|cert/i.test(rawErr);
+      const isUnsupportedSw = /service worker|serviceworker/i.test(rawErr) && /unsupported|不支持/i.test(rawErr);
+      state.sj.lastError = isSslErr
+        ? '浏览器因 SSL 证书未受信任拒绝注册 Service Worker（请安装本机 CA 证书或配置正规域名证书）'
+        : isUnsupportedSw
           ? '当前 App 内置窗口（如 iOS 飞牛 App WKWebView）不支持 Service Worker；请点击右上角「···」在 Safari / 系统浏览器中打开'
           : rawErr.slice(0, 140);
       try { if (pendingController && pendingController.destroy) pendingController.destroy(); } catch {}
       const issueMsg = !('serviceWorker' in navigator)
         ? '当前 App 内置窗口不支持 Scramjet，请用系统浏览器打开'
-        : 'Scramjet 未就绪，已回退轻量内核，可重试';
+        : isSslErr
+          ? '未信任 CA 证书，Scramjet 无法启动（请先安装 CA 证书）'
+          : 'Scramjet 未就绪，已回退轻量内核，可重试';
       setStartupIssue('kernel', issueMsg);
       updateEngineBadge();
+      if (typeof updateScramjetPromptBanner === 'function') updateScramjetPromptBanner();
+      if (!isSslErr && !isUnsupportedSw && !state.sj.autoRetried && state.settings.preferredKernel !== 'lite') {
+        state.sj.autoRetried = true;
+        setTimeout(() => {
+          if (!state.sj.ready && !state.sj.bootPromise && state.startup.authenticated && window.isSecureContext && state.engineMode === 'scramjet' && state.settings.preferredKernel !== 'lite') {
+            bootScramjet();
+          }
+        }, 1500);
+      }
       console.warn('[fn-browser] Scramjet 启动失败，外网页面回退轻量直连内核:', err);
     }
     return false;
@@ -6224,9 +6694,11 @@ async function navigateTab(id, rawInput, historyIndex = null, options = null) {
   }
 
   const intranet = isIntranetUrl(targetUrl);
-  if (targetUrl !== 'fn://newtab' && (!intranet || state.privateNetworkProxy) &&
+  const wantScramjet = !(options && options.forceKernel === 'lite')
+    && (state.settings.preferredKernel !== 'lite' || (options && options.forceKernel === 'scramjet'));
+  if (targetUrl !== 'fn://newtab' && wantScramjet && (!intranet || state.privateNetworkProxy) &&
       window.isSecureContext && state.engineMode === 'scramjet' && !state.sj.ready) {
-    await withTimeout(bootScramjet(), 4500, '内核仍在启动').catch(() => {});
+    await withTimeout(bootScramjet(), 7000, '内核仍在启动').catch(() => {});
     if (!isCurrentNavigation(tab, pane, sequence)) return;
   }
   if (intranet && !state.privateNetworkProxy) {
@@ -6499,8 +6971,119 @@ function renderTabStrip() {
     if (current !== item) strip.insertBefore(item, current);
   });
   renderedTabStripToken = auroraToken;
+  if (typeof renderVerticalTabs === 'function') renderVerticalTabs();
   if (reveal) revealActiveTab();
   if (typeof persistTabSession === 'function') persistTabSession();
+}
+
+function applyTabLayout() {
+  const isVertical = state.settings.tabLayout === 'vertical';
+  const collapsed = Boolean(state.settings.verticalTabsCollapsed);
+  if (document.body && document.body.classList) {
+    document.body.classList.toggle('vertical-tabs', isVertical);
+    document.body.classList.toggle('vertical-tabs-collapsed', isVertical && collapsed);
+  }
+  const sidebar = document.getElementById('verticalTabsSidebar');
+  if (sidebar) sidebar.classList.toggle('collapsed', collapsed);
+  const vbtn = document.getElementById('verticalTabsBtn');
+  if (vbtn) {
+    vbtn.setAttribute('aria-pressed', String(isVertical));
+    vbtn.title = isVertical ? '切换为顶部横向标签页' : '开启垂直标签页';
+  }
+  const cbtn = document.getElementById('vtabsCollapseBtn');
+  if (cbtn) {
+    cbtn.title = collapsed ? '展开垂直标签栏' : '折叠为图标窄轨';
+    cbtn.innerHTML = collapsed
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+  }
+  const check = document.getElementById('vtabsCheck');
+  if (check) check.style.visibility = isVertical ? 'visible' : 'hidden';
+  if (isVertical) renderVerticalTabs();
+}
+
+function renderVerticalTabs() {
+  const pinnedEl = document.getElementById('vtabsPinned');
+  const listEl = document.getElementById('vtabsList');
+  const countEl = document.getElementById('vtabsCount');
+  if (!pinnedEl || !listEl) return;
+  if (countEl) countEl.textContent = String(state.tabs.length);
+  if (state.settings.tabLayout !== 'vertical') return;
+
+  pinnedEl.innerHTML = '';
+  listEl.innerHTML = '';
+  let pinnedCount = 0;
+
+  state.tabs.forEach((tab) => {
+    const active = tab.id === state.activeTabId;
+    const pinned = Boolean(tab.pinned);
+    const el = document.createElement('div');
+    el.className = `vtab-item${active ? ' active' : ''}${pinned ? ' pinned-tile' : ''}`;
+    el.dataset.tabId = tab.id;
+    el.draggable = true;
+    el.title = tab.url === 'fn://newtab' ? tab.title : `${tab.title}\n${tab.url}`;
+    el.innerHTML = `
+      <span class="tab-fav">${tabFavHtml(tab)}</span>
+      <span class="tab-title">${escapeHtml(tab.title)}</span>
+      ${tab.url !== 'fn://newtab' ? `<button type="button" class="tab-sleep-btn" title="${tab.sleeping ? '点击恢复标签页' : active ? '当前标签页无法休眠' : '休眠标签页'}" aria-label="${tab.sleeping ? '恢复标签页' : '休眠标签页'}" ${active && !tab.sleeping ? 'disabled' : ''}>${tab.sleeping ? '↻' : 'Zz'}</button>` : ''}
+      <button class="tab-close" title="关闭 (Ctrl+W)" aria-label="关闭标签页"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+    `;
+    el.onclick = (e) => {
+      if (e.target.closest('.tab-close')) {
+        e.stopPropagation();
+        closeTab(tab.id);
+        return;
+      }
+      if (e.target.closest('.tab-sleep-btn')) {
+        e.stopPropagation();
+        if (tab.sleeping) wakeTab(tab.id);
+        else sleepTab(tab.id);
+        return;
+      }
+      switchTab(tab.id);
+    };
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openTabContextMenu(tab.id, e.clientX, e.clientY);
+    });
+    el.addEventListener('dragstart', (e) => {
+      draggingTabId = tab.id;
+      el.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', tab.id);
+      }
+    });
+    el.addEventListener('dragend', () => clearTabDrag());
+    el.addEventListener('dragover', (e) => {
+      if (!draggingTabId || draggingTabId === tab.id) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const after = pinned ? (e.clientX > rect.left + rect.width / 2) : (e.clientY > rect.top + rect.height / 2);
+      el.classList.toggle('drop-before', !after);
+      el.classList.toggle('drop-after', after);
+    });
+    el.addEventListener('dragleave', () => {
+      el.classList.remove('drop-before', 'drop-after');
+    });
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (!draggingTabId || draggingTabId === tab.id) return;
+      const rect = el.getBoundingClientRect();
+      const after = pinned ? (e.clientX > rect.left + rect.width / 2) : (e.clientY > rect.top + rect.height / 2);
+      reorderTab(draggingTabId, tab.id, after);
+    });
+
+    if (pinned) {
+      pinnedCount += 1;
+      pinnedEl.appendChild(el);
+    } else {
+      listEl.appendChild(el);
+    }
+  });
+
+  pinnedEl.classList.toggle('has-items', pinnedCount > 0);
 }
 
 function reorderTab(dragId, targetId, after) {
@@ -6575,7 +7158,7 @@ function renderBookmarkBar() {
     const fav = typeof faviconUrlFor === 'function' ? faviconUrlFor(bm.url) : '';
     const letter = escapeHtml((bm.title || '?').slice(0, 1).toUpperCase());
     const iconInner = fav
-      ? `<span class="bm-dot-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
+      ? `<span class="bm-dot-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
       : `<span class="bm-dot-letter">${letter}</span>`;
     chip.innerHTML = `<span class="bm-dot" style="background:${safeBookmarkColor(bm.color)}">${iconInner}</span><span class="bm-chip-label">${escapeHtml(bm.title)}</span>`;
     chip.onclick = () => {
@@ -6719,7 +7302,7 @@ function renderNewTabPage(pane, tabId) {
         const fav = faviconUrlFor(b.url);
         const letter = escapeHtml((b.title || '?').slice(0, 1));
         const avatarInner = fav
-          ? `<span class="site-avatar-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
+          ? `<span class="site-avatar-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
           : `<span class="site-avatar-letter">${letter}</span>`;
         return `
       <div class="site-card" data-url="${escapeHtml(b.url)}">
@@ -7277,7 +7860,7 @@ function renderHistoryRows() {
         const letter = escapeHtml((h.title || host || '?').slice(0, 1).toUpperCase());
         const bg = typeof colorForHost === 'function' ? colorForHost(h.url) : '#0067c0';
         const iconInner = fav
-          ? `<span class="bm-dot-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
+          ? `<span class="bm-dot-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
           : `<span class="bm-dot-letter">${letter}</span>`;
         const timeText = h.visitedAt
           ? new Date(h.visitedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -7361,7 +7944,7 @@ async function renderSidebarPanel() {
         const fav = typeof faviconUrlFor === 'function' ? faviconUrlFor(b.url) : '';
         const letter = escapeHtml((b.title || host || '?').slice(0, 1).toUpperCase());
         const iconInner = fav
-          ? `<span class="bm-dot-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
+          ? `<span class="bm-dot-letter">${letter}</span><img src="${escapeHtml(fav)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onload="if(this.naturalWidth>0){this.parentElement.classList.add('has-fav')}else{this.remove()}" onerror="this.remove()" />`
           : `<span class="bm-dot-letter">${letter}</span>`;
         return `
       <div class="side-row" data-url="${escapeHtml(b.url)}" title="${escapeHtml(b.title)}\n${escapeHtml(b.url)}">
@@ -8285,6 +8868,9 @@ function toggleMenu(force) {
       if (span) span.textContent = toLite ? '用轻量内核重新打开' : '用 Scramjet内核重新打开';
     }
     updateAuthPassStatus();
+    if (typeof loadMcpConfig === 'function' && state.startup.authenticated && mcpStateCache === null) {
+      loadMcpConfig().catch(() => {});
+    }
   }
   menu.classList.toggle('open', open);
   document.getElementById('menuBtn').setAttribute('aria-expanded', String(open));
@@ -8680,6 +9266,200 @@ document.querySelectorAll('#ntpModuleChips [data-ntp-toggle]').forEach((chip) =>
   };
 });
 
+function syncTabLayoutControls() {
+  const layout = state.settings.tabLayout === 'vertical' ? 'vertical' : 'horizontal';
+  document.querySelectorAll('#tabLayoutSegmented [data-tab-layout]').forEach((btn) => {
+    const active = btn.getAttribute('data-tab-layout') === layout;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  applyTabLayout();
+}
+
+function syncPreferredKernelControls() {
+  const pref = state.settings.preferredKernel === 'lite' ? 'lite' : 'scramjet';
+  document.querySelectorAll('#preferredKernelSegmented [data-kernel-pref]').forEach((btn) => {
+    const active = btn.getAttribute('data-kernel-pref') === pref;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  const hint = document.getElementById('preferredKernelHint');
+  if (hint) {
+    if (pref === 'lite') {
+      hint.textContent = '当前已设为默认轻量直连内核；如需访问复杂现代网站，可随时切回「自动 Scramjet内核」。';
+    } else if (state.sj.ready) {
+      hint.textContent = '当前状态：Scramjet内核已自动就绪，每次打开网页都会默认使用 Scramjet内核。';
+    } else if (!window.isSecureContext) {
+      hint.textContent = '当前为 HTTP 非安全上下文，浏览器限制无法自动启用 Scramjet内核；请点击右侧「证书配置」下载安装 CA 证书并通过 HTTPS 打开。';
+    } else if (state.sj.lastError) {
+      hint.textContent = `当前未能自动启用 Scramjet内核：${state.sj.lastError}`;
+    } else {
+      hint.textContent = '开启后，在受信任 HTTPS 环境下每次打开将自动启用 Scramjet内核（首次使用需安装本机 CA 证书或配置正规域名证书）。';
+    }
+  }
+}
+
+document.querySelectorAll('#tabLayoutSegmented [data-tab-layout]').forEach((btn) => {
+  btn.onclick = () => {
+    const next = btn.getAttribute('data-tab-layout');
+    if (next === 'horizontal' || next === 'vertical') setPreference('tabLayout', next);
+  };
+});
+
+document.querySelectorAll('#preferredKernelSegmented [data-kernel-pref]').forEach((btn) => {
+  btn.onclick = () => {
+    const next = btn.getAttribute('data-kernel-pref');
+    if (next === 'scramjet' || next === 'lite') setPreference('preferredKernel', next);
+  };
+});
+
+const kernelGotoCertBtnEl = document.getElementById('kernelGotoCertBtn');
+if (kernelGotoCertBtnEl) {
+  kernelGotoCertBtnEl.onclick = () => switchSettingsTab('security');
+}
+
+const verticalTabsBtnEl = document.getElementById('verticalTabsBtn');
+if (verticalTabsBtnEl) {
+  verticalTabsBtnEl.onclick = () => {
+    setPreference('tabLayout', state.settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical');
+  };
+}
+const vtabsToHorizBtnEl = document.getElementById('vtabsToHorizBtn');
+if (vtabsToHorizBtnEl) {
+  vtabsToHorizBtnEl.onclick = () => setPreference('tabLayout', 'horizontal');
+}
+const vtabsCollapseBtnEl = document.getElementById('vtabsCollapseBtn');
+if (vtabsCollapseBtnEl) {
+  vtabsCollapseBtnEl.onclick = () => setPreference('verticalTabsCollapsed', !state.settings.verticalTabsCollapsed);
+}
+const vtabsNewTabBtnEl = document.getElementById('vtabsNewTabBtn');
+if (vtabsNewTabBtnEl) {
+  vtabsNewTabBtnEl.onclick = () => createTab(typeof getHomeTargetUrl === 'function' ? getHomeTargetUrl() : 'fn://newtab');
+}
+
+// --- MCP 智能体调用设置 ---
+let mcpStateCache = null;
+
+function renderMcpSettingsUi(mcp) {
+  const group = document.getElementById('mcpSettingsGroup');
+  const menuBtn = document.getElementById('menuMcpBtn');
+  const menuStatus = document.getElementById('menuMcpStatus');
+  if (!mcp) {
+    if (group) group.style.display = 'none';
+    if (menuBtn) menuBtn.style.display = 'none';
+    return;
+  }
+  if (group) group.style.display = '';
+  if (menuBtn) menuBtn.style.display = '';
+  if (menuStatus) {
+    menuStatus.textContent = mcp.enabled ? '已开启' : '未开启';
+    menuStatus.classList.toggle('is-on', Boolean(mcp.enabled));
+  }
+  mcpStateCache = mcp;
+  const toggle = document.getElementById('mcpEnableToggle');
+  const details = document.getElementById('mcpConfigDetails');
+  const epEl = document.getElementById('mcpEndpointPreview');
+  const tokEl = document.getElementById('mcpTokenPreview');
+  if (toggle) {
+    toggle.setAttribute('aria-checked', String(Boolean(mcp.enabled)));
+    toggle.textContent = mcp.enabled ? '已开启' : '已关闭';
+    toggle.classList.toggle('btn-primary', Boolean(mcp.enabled));
+  }
+  if (details) details.style.display = mcp.enabled ? 'flex' : 'none';
+  if (epEl) epEl.textContent = `${location.origin}${mcp.endpointPath || '/api/mcp'}`;
+  if (tokEl) tokEl.textContent = mcp.tokenPreview || (mcp.hasToken ? '已生成（点击下方按钮复制完整配置）' : '未生成');
+}
+
+async function loadMcpConfig() {
+  try {
+    const res = await fetchJson('/api/mcp/config', { headers: authHeaders() });
+    if (res && res.ok && res.mcp) renderMcpSettingsUi(res.mcp);
+  } catch {
+    renderMcpSettingsUi(null);
+  }
+}
+
+const mcpEnableToggleEl = document.getElementById('mcpEnableToggle');
+if (mcpEnableToggleEl) {
+  mcpEnableToggleEl.onclick = async () => {
+    const next = !(mcpStateCache && mcpStateCache.enabled);
+    mcpEnableToggleEl.disabled = true;
+    try {
+      const res = await fetchJson('/api/mcp/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ enabled: next })
+      });
+      if (res && res.ok && res.mcp) {
+        renderMcpSettingsUi(res.mcp);
+        showNotice(next ? '已开启 MCP 智能体接口（独立 Bearer 密钥已就绪）' : '已关闭 MCP 智能体接口');
+      }
+    } catch (err) {
+      showNotice(err?.message || '更新 MCP 设置失败');
+    } finally {
+      mcpEnableToggleEl.disabled = false;
+    }
+  };
+}
+
+const mcpCopyJsonBtnEl = document.getElementById('mcpCopyJsonBtn');
+if (mcpCopyJsonBtnEl) {
+  mcpCopyJsonBtnEl.onclick = async () => {
+    mcpCopyJsonBtnEl.disabled = true;
+    try {
+      const res = await fetchJson('/api/mcp/config?reveal=1', { headers: authHeaders() });
+      const token = res?.mcp?.token || '';
+      if (!token) throw new Error('尚未生成 MCP 密钥');
+      const snippet = JSON.stringify({
+        mcpServers: {
+          'aurora-browser': {
+            url: `${location.origin}${res.mcp.endpointPath || '/api/mcp'}`,
+            headers: {
+              Authorization: `Bearer ${token}`
+            }
+          }
+        }
+      }, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(snippet);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = snippet;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showNotice('已复制 MCP 客户端 JSON 配置（含 Bearer 密钥，请妥善保管）');
+    } catch (err) {
+      showNotice(err?.message || '复制 MCP 配置失败');
+    } finally {
+      mcpCopyJsonBtnEl.disabled = false;
+    }
+  };
+}
+
+const mcpRotateTokenBtnEl = document.getElementById('mcpRotateTokenBtn');
+if (mcpRotateTokenBtnEl) {
+  mcpRotateTokenBtnEl.onclick = async () => {
+    mcpRotateTokenBtnEl.disabled = true;
+    try {
+      const res = await fetchJson('/api/mcp/token/rotate', {
+        method: 'POST',
+        headers: authHeaders()
+      });
+      if (res && res.ok && res.mcp) {
+        renderMcpSettingsUi(res.mcp);
+        showNotice('MCP Bearer 密钥已重置，旧密钥已立即失效');
+      }
+    } catch (err) {
+      showNotice(err?.message || '重置 MCP 密钥失败');
+    } finally {
+      mcpRotateTokenBtnEl.disabled = false;
+    }
+  };
+}
+
 const saveHomepageUrlBtnEl = document.getElementById('saveHomepageUrlBtn');
 if (saveHomepageUrlBtnEl) {
   saveHomepageUrlBtnEl.onclick = async () => {
@@ -8976,6 +9756,8 @@ function syncPreferenceControls() {
   if (typeof renderCustomSearchEnginesList === 'function') renderCustomSearchEnginesList();
   if (typeof syncWallpaperControls === 'function') syncWallpaperControls();
   if (typeof syncHomepageControls === 'function') syncHomepageControls();
+  if (typeof syncTabLayoutControls === 'function') syncTabLayoutControls();
+  if (typeof syncPreferredKernelControls === 'function') syncPreferredKernelControls();
   if (typeof syncRestoreSessionControl === 'function') syncRestoreSessionControl();
   if (typeof syncUserAgentControls === 'function') syncUserAgentControls();
   if (typeof syncDownloadSettingsControls === 'function') syncDownloadSettingsControls();
@@ -8985,6 +9767,14 @@ function syncPreferenceControls() {
 function applyPreference(key, value) {
   state.settings[key] = value;
   if (key === 'showBookmarksBar') return renderBookmarkBar();
+  if (key === 'tabLayout' || key === 'verticalTabsCollapsed') applyTabLayout();
+  if (key === 'preferredKernel') {
+    if (value === 'scramjet' && window.isSecureContext && state.engineMode === 'scramjet' && !state.sj.ready) {
+      bootScramjet();
+    }
+    updateEngineBadge();
+    if (typeof updateScramjetPromptBanner === 'function') updateScramjetPromptBanner();
+  }
   if (key === 'theme') applyTheme(value);
   if (key === 'searchEngine' || key === 'showHeroClock' || key === 'showHeroSearch' || key === 'showHeroBookmarks') refreshNewTabPages();
   if (key === 'autoSleepMinutes') refreshBackgroundTabSleepTimers();
@@ -9275,6 +10065,9 @@ function openSettingsModal(initialTab) {
   updateHttpsSection();
   if (typeof loadTlsCertPanel === 'function' && state.startup.authenticated) {
     loadTlsCertPanel().catch(() => {});
+  }
+  if (typeof loadMcpConfig === 'function' && state.startup.authenticated) {
+    loadMcpConfig().catch(() => {});
   }
   showDialog('settingsModal');
 }
@@ -9829,6 +10622,9 @@ document.getElementById('menuPopup').addEventListener('click', (e) => {
     case 'toggle-bmbar':
       setBookmarksBarVisible(!state.settings.showBookmarksBar);
       return; // 保持菜单打开以便看到勾选状态变化
+    case 'toggle-vertical-tabs':
+      setPreference('tabLayout', state.settings.tabLayout === 'vertical' ? 'horizontal' : 'vertical');
+      break;
     case 'zoom-in':
       stepZoom(tab, 1);
       return;
@@ -9859,6 +10655,17 @@ document.getElementById('menuPopup').addEventListener('click', (e) => {
       break;
     case 'diagnostics':
       openDiagnosticsModal();
+      break;
+    case 'open-mcp':
+      openSettingsModal('security');
+      setTimeout(() => {
+        const grp = document.getElementById('mcpSettingsGroup');
+        if (grp && grp.style.display !== 'none') {
+          grp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          grp.classList.add('is-highlight');
+          setTimeout(() => grp.classList.remove('is-highlight'), 1400);
+        }
+      }, 60);
       break;
     case 'open-settings':
       openSettingsModal();
@@ -10724,9 +11531,11 @@ async function ensureAuthenticated() {
   const errEl = document.getElementById('authLockErr');
   const submitBtn = document.getElementById('authLockSubmitBtn');
 
+  const caTipEl = document.getElementById('authLockCaTip');
   if (setupRequired) {
     if (titleEl) titleEl.textContent = '首次使用 · 请设置访问密码';
     if (descEl) descEl.textContent = '为保护 NAS 与浏览数据安全，极光浏览器强制启用访问鉴权。请设置至少 6 位访问密码后继续。';
+    if (caTipEl) caTipEl.style.display = 'block';
     if (input) {
       input.placeholder = '设置访问密码（至少 6 位）...';
       input.autocomplete = 'new-password';
@@ -10739,6 +11548,7 @@ async function ensureAuthenticated() {
   } else {
     if (titleEl) titleEl.textContent = '极光浏览器已启用访问保护';
     if (descEl) descEl.textContent = '请输入访问密码以继续使用网页代理、书签与历史记录。';
+    if (caTipEl) caTipEl.style.display = 'none';
     if (input) {
       input.placeholder = '输入访问密码...';
       input.autocomplete = 'current-password';
@@ -10855,19 +11665,8 @@ async function loadStartupStatus() {
   if (badge) badge.title = `内存占用: ${status.memoryMB} MB`;
   updateEngineBadge();
   updateHttpsSection();
-  if (!window.isSecureContext && state.https.enabled) {
-    const bar = document.getElementById('httpsPromptBar');
-    const link = document.getElementById('httpsPromptLink');
-    if (bar && link) {
-      link.href = httpsShellUrl();
-      bar.style.display = 'flex';
-      const closeBtn = document.getElementById('httpsPromptClose');
-      if (closeBtn) closeBtn.onclick = () => { bar.style.display = 'none'; };
-      const settingsBtn = document.getElementById('httpsPromptSettingsBtn');
-      if (settingsBtn) settingsBtn.onclick = () => openSettingsModal('security');
-    }
-  }
-  if (window.isSecureContext && state.engineMode === 'scramjet') bootScramjet();
+  if (typeof updateScramjetPromptBanner === 'function') updateScramjetPromptBanner();
+  if (window.isSecureContext && state.engineMode === 'scramjet' && state.settings.preferredKernel !== 'lite') bootScramjet();
 }
 
 async function loadStartupSettings() {
@@ -10916,10 +11715,6 @@ function init() {
     state.startup.authenticated = true;
     setStartupIssue('auth', '');
     setStartupIssue('startup', '');
-    if (!state.tabs.length) {
-      const restored = typeof restoreSavedTabSession === 'function' && restoreSavedTabSession();
-      if (!restored) createTab('fn://newtab');
-    }
     const loadPart = async (key, label, load) => {
       try {
         await load();
@@ -10929,10 +11724,16 @@ function init() {
         console.warn('[fn-browser] ' + label + '加载失败:', err);
       }
     };
+    // 先启动内核状态与设置加载并挂起 navigationReady，再恢复上次会话标签页，
+    // 确保恢复的网页标签会等待 Scramjet 内核就绪而不是抢跑回退轻量内核。
     state.startup.navigationReady = Promise.all([
       loadPart('status', '内核状态', loadStartupStatus),
       loadPart('settings', '设置', loadStartupSettings)
     ]).finally(() => { state.startup.navigationReady = null; });
+    if (!state.tabs.length) {
+      const restored = typeof restoreSavedTabSession === 'function' && restoreSavedTabSession();
+      if (!restored) createTab('fn://newtab');
+    }
     await Promise.all([
       state.startup.navigationReady,
       loadPart('bookmarks', '书签', loadBookmarks),
@@ -10941,6 +11742,7 @@ function init() {
     if (typeof refreshDownloads === 'function') refreshDownloads(true);
     if (typeof syncSwDownloadConfig === 'function') syncSwDownloadConfig();
     if (typeof connectDownloadEvents === 'function') connectDownloadEvents();
+    if (typeof loadMcpConfig === 'function') loadMcpConfig().catch(() => {});
   })().catch((err) => {
     setStartupIssue('startup', '启动失败，可重试');
     console.warn('[fn-browser] 初始化失败:', err);

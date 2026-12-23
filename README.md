@@ -6,20 +6,22 @@
 
 # 极光浏览器 Aurora
 
-### 为飞牛 fnOS 打造的原生网页代理浏览器
+### 为飞牛 fnOS 打造的 Rust 原生网页代理浏览器
 
-无需 Docker · 无需远程桌面 · 零依赖内置 Node.js 运行时 · Fluent 2 现代桌面体验
+Rust 静态编译 · **约 4 MB** 极简安装包 · **4–5 MB** 常驻内存 · 无需 Docker · 无需远程桌面 · 内置 MCP 智能体接口
 
-<p><a href="https://github.com/huidegit2/Aurora-Browser/releases/latest"><img src="https://img.shields.io/github/v/release/huidegit2/Aurora-Browser?style=for-the-badge&color=2563eb&label=Release" alt="Release" /></a> <a href="#快速安装"><img src="https://img.shields.io/badge/fnOS-ARM64%20%7C%20x86__64-0ea5e9?style=for-the-badge" alt="fnOS ARM64 x86_64" /></a> <a href="#核心亮点"><img src="https://img.shields.io/badge/Kernel-Scramjet%20%2B%20Lite-10b981?style=for-the-badge" alt="Kernel Scramjet + Lite" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-475569?style=for-the-badge" alt="License AGPL-3.0" /></a></p>
+<p><a href="https://github.com/huidegit2/Aurora-Browser/releases/latest"><img src="https://img.shields.io/github/v/release/huidegit2/Aurora-Browser?style=for-the-badge&color=2563eb&label=Release" alt="Release" /></a> <a href="#rust-原生引擎优势"><img src="https://img.shields.io/badge/Engine-Rust%20musl%20%7C%20~4MB-ea580c?style=for-the-badge" alt="Rust Engine" /></a> <a href="#快速安装"><img src="https://img.shields.io/badge/fnOS-ARM64%20%7C%20x86__64-0ea5e9?style=for-the-badge" alt="fnOS ARM64 x86_64" /></a> <a href="#核心亮点"><img src="https://img.shields.io/badge/Kernel-Scramjet%20%2B%20Lite-10b981?style=for-the-badge" alt="Kernel Scramjet + Lite" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-475569?style=for-the-badge" alt="License AGPL-3.0" /></a></p>
 
 <p>
   <a href="https://github.com/huidegit2/Aurora-Browser/releases/latest"><b>立即下载 FPK</b></a>
+  &nbsp;·&nbsp;
+  <a href="#rust-原生引擎优势">Rust 原生优势</a>
   &nbsp;·&nbsp;
   <a href="#界面预览">界面预览</a>
   &nbsp;·&nbsp;
   <a href="#核心亮点">核心亮点</a>
   &nbsp;·&nbsp;
-  <a href="#飞牛原生下载">飞牛原生下载</a>
+  <a href="#mcp-智能体调用">MCP 智能体</a>
   &nbsp;·&nbsp;
   <a href="#https-与证书方案">HTTPS 证书</a>
   &nbsp;·&nbsp;
@@ -31,6 +33,22 @@
 </p>
 
 </div>
+
+---
+
+## Rust 原生引擎优势
+
+从 **v1.1.0** 起，极光浏览器服务端已由 Node.js **全面重写为 Rust 原生静态编译单二进制**（`tokio` + `axum` + `hyper` + `rustls` + `lol_html`，`musl` 零动态库依赖），同时 **100% 兼容旧版 `scrypt` 密码、书签、历史、设置与 TLS 证书**，可直接覆盖无缝升级：
+
+| 对比维度 | v1.0.x（Node.js 运行时） | **v1.1.0（Rust 原生引擎）** | 提升幅度 |
+| :--- | :--- | :--- | :--- |
+| **FPK 安装包体积** | `~42 – 53 MB` | **`~3.9 MB`**（单架构） | **体积缩减 92%+** |
+| **常驻运行内存（RSS）** | `80 – 120 MB`（V8 堆开销） | **`4 – 5 MB`** | **内存直降 95%** |
+| **冷启动速度** | 秒级（加载 V8 + 模块树） | **毫秒级**（原生机器码直启） | **极速秒开** |
+| **运行时与系统依赖** | 内置整套 Node.js + `node_modules` | **零运行时 / 零 libc 依赖**（纯静态 musl ELF） | 任意 fnOS 内核通吃 |
+| **HTTPS 并发协议** | HTTP/1.1（每源 6 连接上限） | **原生 HTTP/2 多路复用 + HTTP/1.1 兼容** | 彻底告别连接池阻塞 |
+| **代理重写与隧道** | JS 正则 + JS Wisp | **`lol_html` 流式重写 + 原生零拷贝 Wisp 隧道** | 更低 CPU、更稳长连接 |
+| **海外书签图标超时** | 易拖慢首页与脚本加载 | **IPv4 优先并发建连 + 2.5s 快超时 + `<1ms` 正负缓存** | 首页与内核瞬时就绪 |
 
 ---
 
@@ -65,32 +83,32 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>双内核无缝代理</h3>
-      <p>默认启用 <b>Scramjet内核</b>（Service Worker + Wisp），兼顾现代站点脚本与完整交互；内置<b>轻量基础代理</b>作为兜底与内网访问方案，支持单标签随时切内核与全链路弹窗拦截加固。</p>
+      <h3>Rust 原生双内核 + HTTP/2</h3>
+      <p>默认优先启用 <b>Scramjet内核</b>（Service Worker + 原生 Rust Wisp 隧道），配合 <b>HTTP/2 多路复用</b>与高上限流式回退通道（<code>/api/transport-fetch</code>），兼顾现代站点脚本与完整交互；内置 <code>lol_html</code> <b>轻量基础代理</b>，支持设置默认代理内核与单标签一键切核。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>左侧垂直标签栏 & 现代交互</h3>
+      <p>支持顶栏与主菜单一键切换<b>左侧垂直标签页</b>（228px 展开 / 52px 图标窄轨折叠、置顶标签、拖拽排序与状态栏自动避让）；同步支持<b>自定义首页</b>、<b>必应 8 天壁纸</b>、后台标签休眠（<code>Zz</code>）、浏览器标签页图标与手机双行底栏。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>内置 MCP 智能体调用</h3>
+      <p>原生提供标准 <b>Streamable HTTP MCP Server</b>（<code>POST /api/mcp</code>），默认关闭（Fail-Closed）并采用独立 Bearer Token 鉴权；支持 Antigravity / Claude / Cursor / Dify / OpenClaw 直接通过 NAS 抓取网页、读写书签、搜索历史并触发飞牛 NAS 文件下载。</p>
     </td>
     <td width="50%" valign="top">
       <h3>飞牛原生 NAS 下载</h3>
-      <p>深度适配 fnOS <code>data-share</code>（默认 <code>aurora/downloads</code>）与应用授权文件夹，私密配置与用户文件严格隔离；独立弹出式下载浮窗支持 SSE 实时进度、GitHub 大文件直存与一键取回本地。</p>
+      <p>深度适配 fnOS <code>data-share</code>（默认 <code>aurora/downloads</code>）与应用授权文件夹，私密配置与用户文件严格隔离；独立弹出式下载浮窗支持 SSE 实时进度、GitHub Releases 大文件直存与一键取回本地。</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>免装 CA 正规 HTTPS</h3>
-      <p>内置零依赖 <b>ACME (DNS-01)</b> 自动申请与 30 天续期（支持 Cloudflare / 阿里云 / 腾讯云），同步支持<b>飞牛系统证书自动探测</b>与网页 PEM 热导入；SNI 自动匹配，局域网与飞牛 App 免装 CA 即可畅跑 Scramjet内核。</p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Fluent 2 现代体验</h3>
-      <p>一体化桌面顶栏、标签页旋转加载动画、双栏设置中心与手机双行底栏；支持<b>自定义首页与起始页模块开关</b>、<b>必应每日 8 天壁纸</b>、固定标签页、后台休眠恢复、书签 HTML/JSON 导入导出及手机扫码接力。</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>零 Docker 原生 FPK</h3>
-      <p>内置独立 Node.js 运行时（约 50 MB），不依赖 Docker 或远程桌面，由 NAS 转发网络、本地浏览器流畅渲染；原生支持 <b>ARM64</b> 与 <b>x86_64</b>，安装与配置向导均可自定义 HTTP / HTTPS 端口。</p>
+      <p>内置零依赖 <b>ACME (DNS-01)</b> 自动申请与 30 天续期（Cloudflare / 阿里云 / 腾讯云），同步支持<b>飞牛系统证书自动探测</b>与网页 PEM 热导入；SNI 自动匹配，并提供清晰的 CA 证书安装引导与一键分平台下载。</p>
     </td>
     <td width="50%" valign="top">
       <h3>默认拒绝强制鉴权</h3>
-      <p>首次访问强制设置 ≥ 6 位访问密码，采用 <code>scrypt</code> 随机盐哈希存储与 <code>HttpOnly</code> 会话 Cookie；支持防爆破限流、修改密码轮换会话与主动退出登录，内网目标代理默认关闭以保护 NAS 内部服务。</p>
+      <p>首次访问强制设置 ≥ 6 位访问密码，<code>scrypt</code> 随机盐哈希与旧版二进制兼容，<code>HttpOnly</code> 会话 Cookie 完整支持 HTTP/2 多 Cookie 帧；内置防爆破限流、主动退出登录与默认关闭的内网代理保护。</p>
     </td>
   </tr>
 </table>
@@ -100,11 +118,30 @@
 
 ---
 
+## MCP 智能体调用
+
+极光浏览器内置标准 **MCP（Model Context Protocol）Streamable HTTP 服务端**（`POST /api/mcp`，JSON-RPC 2.0），让外部 AI 智能体（Antigravity、Claude Desktop、Cursor、Dify、OpenClaw 等）能够安全复用你的 NAS 网络环境与飞牛存储：
+
+- **默认关闭（Fail-Closed）**：未手动开启前所有 MCP 请求一律拒绝；开启后使用独立 `aurora_mcp_...` Bearer Token 鉴权（与浏览器登录密码隔离，独立存储于 `mcp.json` 且仅 `0600` 权限）。
+- **双入口快捷管理**：点击右上角 **「⋯」主菜单 → 「MCP 智能体调用」**（实时显示「已开启 / 未开启」），或前往 **「设置 → 安全与证书」**，支持一键开关、**一键复制标准 MCP 配置 JSON** 与随时重置密钥。
+- **内置 8 个工具**：
+
+| 工具名称 | 功能说明 |
+| :--- | :--- |
+| `aurora_status` | 查看极光浏览器版本、运行内核、内存占用与运行时长 |
+| `aurora_fetch_page` | 通过 NAS 网络抓取目标网页正文、标题与链接（严格遵守内网代理安全开关） |
+| `aurora_list_bookmarks` / `aurora_add_bookmark` | 查询或新增极光浏览器书签 |
+| `aurora_search_history` | 按关键词检索浏览历史记录 |
+| `aurora_list_download_targets` | 查看当前可用的飞牛共享与授权下载目录 |
+| `aurora_download_url` / `aurora_list_downloads` | 提交直链下载文件到飞牛 NAS 共享文件夹，并查询下载进度与结果 |
+
+---
+
 ## 快速安装
 
 ### 方式一：下载 FPK 手动安装
 
-前往 [**GitHub Releases**](https://github.com/huidegit2/Aurora-Browser/releases/latest) 或点击下方直链下载对应架构安装包：
+前往 [**GitHub Releases**](https://github.com/huidegit2/Aurora-Browser/releases/latest) 或点击下方直链下载对应架构安装包（**约 4 MB**）：
 
 | NAS 架构 | 最新正式版直链 | 安装方式 |
 | :--- | :--- | :--- |
@@ -112,8 +149,8 @@
 | **ARM64** | [com.aurora.app-arm64.fpk](https://github.com/huidegit2/Aurora-Browser/releases/latest/download/com.aurora.app-arm64.fpk) | fnOS 应用中心 → 手动安装 |
 
 1. 安装向导默认使用 HTTP `18920` / HTTPS `18921`，可按需修改；安装后亦可随时在 **应用中心 → 极光浏览器 → 配置** 更改端口并自动同步桌面入口。
-2. 启动应用并从 fnOS 桌面入口打开，按弹窗提示设置至少 6 位访问密码完成初始化。
-3. 如需在局域网启用 **Scramjet内核**，参考下方 [HTTPS 与证书方案](#https-与证书方案) 配置域名证书或本地 CA，并通过菜单「连接自检」确认就绪。
+2. 从 v1.0.x 升级时直接覆盖安装即可，原有访问密码、书签、历史、下载记录与 HTTPS 证书全部自动继承。
+3. 首次安装请按弹窗提示设置至少 6 位访问密码；如需自动启用 **Scramjet内核**，参考下方 [HTTPS 与证书方案](#https-与证书方案) 安装 CA 证书或配置域名证书。
 
 ### 方式二：通过 FnDepot V2 应用源订阅
 
@@ -137,8 +174,8 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 极光浏览器基于飞牛 fnOS 官方文件权限模型，将下载文件直接写入 NAS 共享空间：
 
 - **开箱即用的专属目录**：安装时自动声明 `aurora/downloads`（`data-share`），下载完成即可在飞牛「文件管理」直接查看、分享或挂载。
-- **任意共享目录按需授权**：在 **fnOS 应用中心 → 极光浏览器 → 应用授权目录** 勾选「影视」「文档」等文件夹后，即可在「设置 → 下载与存储」一键切换保存目标。
-- **隐私数据严格隔离**：访问密码哈希、ACME 密钥、书签和历史记录仅存放于应用私有变量目录，与用户可见的下载目录完全隔离。
+- **任意共享目录按需授权**：在 **fnOS 应用中心 → 极光浏览器 → 应用授权目录** 勾选「影视」「文档」等文件夹后，即可在「设置 → 下载」一键切换保存目标。
+- **隐私数据严格隔离**：访问密码哈希、ACME 密钥、MCP 密钥、书签和历史记录仅存放于应用私有变量目录，与用户可见的下载目录完全隔离。
 - **全链路自动接管**：点击网页附件或 GitHub Releases 大文件时，Scramjet内核与轻量代理自动拦截并推送至顶栏下载浮窗（支持 `Ctrl+J` 唤起），提供实时进度、搜索筛选、取消/重试与取回本地。
 
 ---
@@ -177,11 +214,11 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 | 代理内核 | 典型用途 | 运行条件与边界 |
 | :--- | :--- | :--- |
-| **Scramjet内核** | 现代交互网站、登录页、Web 应用与常规浏览 | 需要受信任的 HTTPS 安全上下文与 Service Worker；由 NAS 经 Wisp 转发网络 |
+| **Scramjet内核** | 现代交互网站、登录页、Web 应用与常规浏览 | 需要受信任的 HTTPS 安全上下文与 Service Worker；由 NAS 经原生 Rust Wisp 转发网络 |
 | **轻量基础代理** | 回退浏览、简单网页与局域网设备访问 | 启用 CSP / iframe 沙箱；**内网目标代理默认关闭**，需在「设置 → 安全与证书」显式开启后方才放行局域网地址 |
 
 > [!IMPORTANT]
-> 将极光浏览器开放至公网前，请务必启用受信任的 HTTPS 入口、设置高强度访问密码（`scrypt` 哈希存储，连续输错 5 次锁定 60 秒），并按需控制「允许访问内网」开关。
+> 将极光浏览器开放至公网前，请务必启用受信任的 HTTPS 入口、设置高强度访问密码（`scrypt` 哈希存储，连续输错 5 次锁定 60 秒），并按需控制「允许访问内网」与「MCP 智能体调用」开关。
 
 ---
 
@@ -191,7 +228,7 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 | :--- | :--- |
 | [CHANGELOG.md](CHANGELOG.md) | 完整版本发布记录与特性演进 |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 入口连接、证书配置、飞牛下载目录权限与常见问题排障 |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地源码运行、132 项自动化回归测试、FPK 构建与自动发布规范 |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Rust 跨平台 musl 编译、自动化回归测试、FPK 构建与自动发布规范 |
 
 <details>
 <summary><b>展开查看：仓库目录结构与 CI 自动发布流程</b></summary>
@@ -200,14 +237,15 @@ https://raw.githubusercontent.com/huidegit2/Aurora-Browser/main/fnpack.json
 
 | 目录 | 说明 |
 | :--- | :--- |
-| [app/server](app/server) | Node.js 服务端、鉴权与限流、轻量代理、NAS 原生下载管理、多源 TLS/SNI、ACME (DNS-01) 与存储模块 |
-| [app/www](app/www) | Fluent 2 前端界面、Scramjet Service Worker 与交互逻辑 |
+| [app/server-rs](app/server-rs) | **Rust 原生服务端**（HTTP/2 + TLS/SNI、原生 Wisp 隧道、`lol_html` 轻量代理、MCP Server、飞牛下载、ACME DNS-01、鉴权与存储） |
+| [app/server](app/server) | 历史 Node.js 参考实现与前端 Scramjet/Epoxy 依赖声明（同步承载 121 项回归测试） |
+| [app/www](app/www) | Fluent 2 前端界面、垂直标签栏、MCP 面板、应用图标与 Scramjet Service Worker |
 | [app/ui](app/ui) | fnOS 桌面入口配置与应用图标 |
 | [cmd](cmd) / [config](config) / [wizard](wizard) | fnOS 生命周期脚本、共享/权限声明与安装配置向导 |
 | [scripts](scripts) | 图标生成、更新日志提取与版本管理脚本 |
 | [tests](tests) | 前端、安全、下载管理、TLS/ACME 与版本逻辑自动化回归测试（121 项 Node + 11 项 Python） |
 
-推送至 `main` 的代码变更会由 [发布工作流](.github/workflows/release.yml) 自动执行语法校验、全量回归测试、双架构 FPK 构建、GitHub Release 发布及 `fnpack.json` 索引同步；仅修改 Markdown 文档不会触发新版本发布。
+推送至 `main` 的代码变更会由 [发布工作流](.github/workflows/release.yml) 自动执行 Rust/JS 静态校验、全量回归测试、双架构 `musl` 静态 FPK 编译与 ELF 校验、GitHub Release 发布及 `fnpack.json` 索引同步；仅修改 Markdown 文档不会触发新版本发布。
 
 </details>
 

@@ -51,6 +51,16 @@ def stamp_version(root: Path, version: str) -> None:
     if count != 1:
         raise ValueError("Expected exactly one version entry in manifest")
     manifest.write_text(text, encoding="utf-8")
+    cargo_toml = root / "app" / "server-rs" / "Cargo.toml"
+    if cargo_toml.exists():
+        cargo_text, cargo_count = re.subn(
+            r'(?m)^version\s*=\s*"[^"]+"\s*$',
+            f'version = "{version}"',
+            cargo_toml.read_text(encoding="utf-8"),
+            count=1,
+        )
+        if cargo_count == 1:
+            cargo_toml.write_text(cargo_text, encoding="utf-8")
     for name in ("package.json", "package-lock.json"):
         path = root / "app" / "server" / name
         if not path.exists():

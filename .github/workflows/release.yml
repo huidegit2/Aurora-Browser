@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "版本号；留空自动递增（例如 1.0.24）"
+        description: "版本号；留空自动递增（例如 1.1.0）"
         required: false
         type: string
       dry_run:
@@ -44,17 +44,37 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Cache npm downloads
+      - name: Cache npm & Cargo builds
         uses: actions/cache@v6
         with:
-          path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('app/server/package-lock.json') }}
+          path: |
+            ~/.npm
+            ~/.cargo/bin
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/server-rs/target
+          key: ${{ runner.os }}-rust-npm-${{ hashFiles('app/server-rs/Cargo.toml', 'app/server/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-rust-npm-
+
+      - name: Setup Rust & musl targets
+        run: |
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+          curl -fSL https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz -o /tmp/zig.tar.xz
+          tar -xJf /tmp/zig.tar.xz -C /tmp
+          sudo ln -sf /tmp/zig-linux-x86_64-0.13.0/zig /usr/local/bin/zig
+          if ! command -v cargo-zigbuild >/dev/null 2>&1; then
+            cargo install --locked cargo-zigbuild --version 0.25.1 || cargo install cargo-zigbuild
+          fi
+          zig version
+          cargo zigbuild --version
 
       - name: Static checks
         run: |
           for f in app/server/*.js; do node --check "$f"; done
           python3 -c "import json; d=json.load(open('fnpack.json',encoding='utf-8')); assert d['schema_version']=='2'"
           node -e "const fs=require('fs'),h=fs.readFileSync('app/www/index.html','utf8');new Function(h.match(/<script>([\s\S]*)<\/script>/)[1])"
+          (cd app/server-rs && cargo check)
 
       - name: Regression tests
         run: |
@@ -78,10 +98,10 @@ jobs:
           echo "source_commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
           echo "Building version $VERSION"
 
-      - name: Build arm64 FPK
+      - name: Build arm64 FPK (Rust musl)
         run: VERSION="${{ steps.ver.outputs.version }}" bash ./build.sh arm
 
-      - name: Build x86_64 FPK
+      - name: Build x86_64 FPK (Rust musl)
         run: VERSION="${{ steps.ver.outputs.version }}" bash ./build.sh x86
 
       - name: Verify artifacts
@@ -89,6 +109,23 @@ jobs:
           ls -lh dist/
           test -s dist/com.aurora.app-arm64.fpk
           test -s dist/com.aurora.app-x86_64.fpk
+          python3 - <<'PY'
+          import io, tarfile
+          for name, expected_machine in [
+              ('dist/com.aurora.app-arm64.fpk', 183),
+              ('dist/com.aurora.app-x86_64.fpk', 62),
+          ]:
+              with tarfile.open(name) as f:
+                  app_tgz = f.extractfile('app.tgz').read()
+              with tarfile.open(fileobj=io.BytesIO(app_tgz)) as app:
+                  names = app.getnames()
+                  assert 'runtime/aurora-server' in names, f'{name} missing runtime/aurora-server'
+                  assert 'runtime/node' not in names, f'{name} should not bundle runtime/node'
+                  head = app.extractfile('runtime/aurora-server').read(20)
+                  assert head[:5] == b'\x7fELF\x02'
+                  assert int.from_bytes(head[18:20], 'little') == expected_machine
+              print(f'Verified {name} ELF machine={expected_machine}')
+          PY
 
       - name: Upload FPK build artifacts
         uses: actions/upload-artifact@v4

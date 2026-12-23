@@ -2,16 +2,15 @@
 
 [返回首页](../README.md) · [更新日志](../CHANGELOG.md) · [连接与排障](TROUBLESHOOTING.md)
 
-本指南对应当前原生 fnOS 应用结构。应用使用 Node.js 服务和浏览器端代理，不需要为开发或打包引入 Docker。
+本指南对应当前原生 fnOS 应用结构。自 **v1.1.0** 起，生产安装包默认使用 **Rust 静态编译单二进制（`app/server-rs/`，musl 目标）** 运行服务端，零 Node.js 运行时与动态库依赖；仓库保留 `app/server/` 用于前端 Scramjet/Epoxy 静态资源声明与 121 项自动化回归测试。不需要为开发或打包引入 Docker。
 
 ## 开发环境
 
 - Git：获取源码、标签与发布历史。
-- Node.js 和 npm：服务声明要求 Node.js 18 及以上，当前 CI 使用 Node.js 20；实际支持边界应以依赖和回归结果为准。
-- Python 3.10 及以上：发布版本处理脚本使用现代类型语法，脚本和测试不额外依赖第三方 Python 包。
-- Linux 构建环境：需要 Bash、curl、tar、xz、awk 等工具，并能访问 npm、Node.js 和 fnpack 下载地址。
-
-FPK 当前内置运行时的默认版本由[构建脚本](../build.sh)中的 `NODE_VERSION` 定义；它与运行 GitHub Action 本身使用的 Node 版本不是同一个配置。
+- Rust 工具链（`rustup` / `cargo`）+ `zig` 0.13 + `cargo-zigbuild`：用于将 `app/server-rs/` 静态交叉编译为 `x86_64-unknown-linux-musl` 与 `aarch64-unknown-linux-musl` 目标。
+- Node.js 20 与 npm：用于运行 121 项前后端回归测试，以及拉取打包所需的 7 个前端 Scramjet / Epoxy 静态文件。
+- Python 3.10 及以上：发布版本处理脚本与测试不额外依赖第三方 Python 包。
+- Linux 构建环境：需要 Bash、curl、tar、xz、awk 等工具。
 
 ## 获取源码并运行
 
@@ -95,7 +94,7 @@ dist/com.aurora.app-arm64.fpk
 dist/com.aurora.app-x86_64.fpk
 ```
 
-构建脚本会准备目标架构 Node 运行时、安装服务端生产依赖、下载适用于构建主机的 fnpack，并在隔离目录中打包。首次构建需要网络。
+构建脚本会自动通过 `cargo zigbuild`（或本地 `cargo build`）编译目标架构的静态 musl Rust 二进制 `aurora-server`，仅提取 7 个必需的前端 Scramjet / Epoxy 静态文件，并调用 `fnpack` 在隔离目录中打包（产物约 3.9 MB，不含 Node.js 运行时）。若已预先编译好二进制，可通过 `RUST_BIN_PATH=/path/to/aurora-server` 跳过重复编译。
 
 直接运行构建脚本时，版本默认来自[manifest](../manifest)，也可用 `VERSION` 覆盖 FPK 的版本。若需要同时同步服务端版本元数据，应像发布流程一样先运行[版本脚本](../scripts/release_version.py)。该脚本会修改当前检出目录的 manifest、服务端 package 和 lock 元数据，建议在干净、可丢弃的构建检出中执行。
 

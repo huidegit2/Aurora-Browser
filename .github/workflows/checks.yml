@@ -16,9 +16,20 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '20'
-      - name: Syntax checks
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/server-rs/target
+          key: ${{ runner.os }}-cargo-check-${{ hashFiles('app/server-rs/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-check-
+      - name: Syntax & Rust checks
         run: |
           for f in app/server/*.js; do node --check "$f"; done
           node -e "const fs=require('fs'),h=fs.readFileSync('app/www/index.html','utf8');new Function(h.match(/<script>([\s\S]*)<\/script>/)[1])"
+          (cd app/server-rs && cargo check)
       - name: Regression tests (no extra packages)
         run: node --test tests/*.test.js
