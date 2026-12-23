@@ -67,7 +67,7 @@ jobs:
             cargo install --locked cargo-zigbuild --version 0.25.1 || cargo install cargo-zigbuild
           fi
           zig version
-          cargo zigbuild --version
+          cargo-zigbuild --version
 
       - name: Static checks
         run: |
